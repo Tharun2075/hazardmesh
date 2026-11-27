@@ -1,6 +1,7 @@
 # ENGINE check (27 Nov 2026, UTC)
 
 ## Offline, all pass
+- Current counts (27 Nov 2026, after the repro fix: sim `--fast` clock now ends before the wall clock): sim 12, engine 39, advisor 11, gateway 28, archiver 17 passed; the counts below are kept as recorded.
 - `cd services/engine && pytest -q`: 35 passed, no network (fake emit, fake consumer, fake producer).
   Every record the engine writes is checked against its schema (hazard, dlq, position, health) and
   against strict JSON (no NaN / Infinity).
@@ -19,6 +20,9 @@
 
 ## Accuracy: sim replay, 15 simulated minutes, scored vs the sim's ground truth
 Command: `python -m hazardmesh_engine.score <sim --dry-run --fast --duration 900 output>`.
+Re-run 27 Nov 2026 with the fresh-clone README path A (sim `--fast` default start = now - duration - 60 s): 3 of 3
+confirmed, precision 1.0, recall 1.0. Before that fix a 900 s fast run ended 15 min ahead of the wall clock,
+so the engine sent the last 10 min to the DLQ as `future_ts` and confirmed nothing.
 A confirmed cell counts as a true positive when it is the seeded pothole's cell or touches it (H3 ring 1).
 - Default (30 vans, seed 42, false_shock 0.0008): 3 of 3 potholes confirmed, 0 false confirmations,
   0 duplicate cells, precision 1.000, recall 1.000 (2 of 3 in the exact pothole cell, 1 in the next cell).

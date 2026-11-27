@@ -1,6 +1,7 @@
 # S1 check (27 Nov 2026, UTC)
 
 ## Offline, all pass
+- Current counts (27 Nov 2026, after the repro fix: sim `--fast` clock now ends before the wall clock): sim 12, engine 39, advisor 11, gateway 28, archiver 17 passed; the counts below are kept as recorded.
 - `cd services/sim && pytest -q`: 10 passed (sim output against schemas/raw.json + truth.json, inside box,
   1 Hz per van, unique event_ids, each of the 3 seeded potholes hit by >= 3 distinct vans in 15 simulated
   minutes with 30 vans, shocks only on hits/false shocks, deterministic per seed, inject dup/late/bad,

@@ -34,11 +34,16 @@ from those records (not from the restored hazard-state) and the allowed lateness
 into the DLQ; backlog hits already counted in the restored state are skipped. The `future_ts` guard and the wall-clock clamp stay.
 
 ```
+python3.12 -m venv .venv && . .venv/bin/activate                            # any python3.11+
 pip install -r requirements.txt -r requirements-test.txt && pytest          # no network
-(cd ../sim && python -m hazardmesh_sim --dry-run --fast --duration 900) > /tmp/sim.jsonl
+(cd ../sim && pip install -r requirements.txt && python -m hazardmesh_sim --dry-run --fast --duration 900) > /tmp/sim.jsonl
 python -m hazardmesh_engine.score /tmp/sim.jsonl                            # precision / recall
-python -m hazardmesh_engine --stdin < /tmp/sim.jsonl | head                 # outputs as JSON lines
+python -m hazardmesh_engine --stdin < /tmp/sim.jsonl > /tmp/engine.jsonl    # outputs as JSON lines
 docker build -t hazardmesh-engine . && docker run --env-file <your env file> hazardmesh-engine
 ```
+A good score line shows `"seeded": 3, "confirmed_cells": 3`, `"precision": 1.0`, `"recall": 1.0`. The sim's
+`--fast` clock ends a minute before now, so no event lands past the `future_ts` guard; `score` reads the same
+`ENGINE_*` env as `--stdin`.
+
 `data/` holds copies of the repo's `data/box.json`, `data/osm-segments-blr.csv` and `schemas/raw.json`
 so the build context is self-contained; a test checks they match.

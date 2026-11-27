@@ -154,3 +154,20 @@ def test_topics_yaml_has_the_13_prefixed_topics():
     assert {"raw-telemetry", "truth", "dlq", "hazard-state", "health"} <= set(names)
     state = next(t for t in d["topics"] if t["name"] == "hazard-state")
     assert state["config"]["cleanup.policy"] == "compact"
+
+
+def test_fast_default_start_ends_before_wall_clock():
+    import time
+    before = int(time.time() * 1000)
+    buf = io.StringIO()
+    Simulator(parse_args(["--dry-run", "--fast", "--vans", "2", "--duration", "60"]), StdoutSink(buf)).run()
+    ts = [r["value"]["event_ts_ms"] for r in map(json.loads, buf.getvalue().splitlines())
+          if r["topic"].endswith("raw-telemetry")]
+    assert len(ts) == 120
+    assert max(ts) <= int(time.time() * 1000)            # the engine drops events ahead of the wall clock
+    assert before - 122_000 <= min(ts) <= before - 119_000  # duration (60 s) + 60 s margin back
+
+
+def test_explicit_start_ms_wins_over_fast_default():
+    _, recs = run("--vans", "2", "--duration", "5")
+    assert min(r["value"]["event_ts_ms"] for r in raw_of(recs)) == START

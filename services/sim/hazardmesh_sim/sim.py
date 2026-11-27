@@ -154,13 +154,27 @@ def parse_args(argv=None) -> argparse.Namespace:
                     help="share of extra malformed records (DLQ tests)")
     ap.add_argument("--dry-run", action="store_true", default=e("SIM_DRY_RUN") == "1",
                     help="print JSON lines to stdout, no Kafka")
-    ap.add_argument("--fast", action="store_true", help="no sleeping: virtual clock (tests)")
-    ap.add_argument("--start-ms", type=int, default=None, help="virtual clock start (tests)")
+    ap.add_argument("--fast", action="store_true",
+                    help="no sleeping: virtual clock that ends just before now (replays, tests)")
+    ap.add_argument("--start-ms", type=int, default=None,
+                    help="virtual clock start; default with --fast and --duration: now - duration - 60 s")
     ap.add_argument("--prefix", default=e("TOPIC_PREFIX", "hazardmesh_"))
     a = ap.parse_args(argv)
     if a.vans < 1 or a.vans > 200 or a.rate <= 0 or a.rate > 10:
         ap.error("--vans must be 1..200 and --rate 0..10 (fair use: no load tests)")
     return a
+
+
+FAST_END_MARGIN_MS = 60_000
+
+
+def fast_start_ms(a: argparse.Namespace, wall_ms: int) -> int:
+    """Virtual clock start when --start-ms is not given. Real time: the wall clock. --fast with a duration:
+    the run ends FAST_END_MARGIN_MS before the wall clock, so a replay through the engine never carries
+    event times ahead of the wall clock (the engine sends those to the DLQ as future_ts)."""
+    if a.fast and a.duration:
+        return wall_ms - int(a.duration * 1000) - FAST_END_MARGIN_MS
+    return wall_ms
 
 
 class Simulator:
@@ -256,7 +270,7 @@ class Simulator:
     def run(self) -> dict:
         a = self.a
         dt = 1.0 / a.rate
-        now_ms = a.start_ms if a.start_ms is not None else int(time.time() * 1000)
+        now_ms = a.start_ms if a.start_ms is not None else fast_start_ms(a, int(time.time() * 1000))
         t0 = time.monotonic()
         n_ticks = int(a.duration * a.rate) if a.duration else None
         stop = {"flag": False}

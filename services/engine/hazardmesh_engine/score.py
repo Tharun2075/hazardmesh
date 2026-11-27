@@ -6,6 +6,7 @@ a hit reported one GPS fix after the pothole can land in the next cell).
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
 
@@ -20,7 +21,7 @@ _STREETS: StreetIndex | None = None
 
 def replay(lines, cfg: Config | None = None):
     global _STREETS
-    cfg = cfg or Config(health_topic="")
+    cfg = cfg or dataclasses.replace(Config.from_env(), health_topic="")  # same env knobs as --stdin
     _STREETS = _STREETS or StreetIndex.from_csv()
     lines = list(lines)
     outs: list[tuple[str, str, object]] = []

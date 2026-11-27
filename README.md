@@ -127,15 +127,26 @@ python -m hazardmesh_sim --inject-late 0.02 --inject-dup 0.02 --inject-bad 0.02
 
 ## Reproduce the demo
 
-### A. Offline, no Kafka (2 minutes)
+### A. Offline, no Kafka (about 5 minutes)
+Needs Python 3.11 or newer (3.12 tested), and Node 20+ for the dashboard step.
 ```
+gh repo clone Tharun2075/hazardmesh && cd hazardmesh   # or: git clone https://github.com/Tharun2075/hazardmesh.git
+python3.12 -m venv .venv && . .venv/bin/activate      # any python3.11+ works
 cd services/sim && pip install -r requirements.txt
-python -m hazardmesh_sim --dry-run --fast --duration 900 > /tmp/sim.jsonl   # 15 simulated minutes
+python -m hazardmesh_sim --dry-run --fast --duration 900 > /tmp/sim.jsonl   # 15 simulated minutes, ~27,000 lines
 cd ../engine && pip install -r requirements.txt
 python -m hazardmesh_engine.score /tmp/sim.jsonl                            # precision / recall vs truth
-python -m hazardmesh_engine --stdin < /tmp/sim.jsonl | head                 # engine outputs as JSON lines
+python -m hazardmesh_engine --stdin < /tmp/sim.jsonl > /tmp/engine.jsonl    # engine outputs as JSON lines
+grep '"state":"confirmed"' /tmp/engine.jsonl | head -3                      # confirmed hazard cells
 cd ../../web && npm ci && npm run dev                                       # dashboard on mock data
 ```
+A good run of the score line prints `"seeded": 3, "confirmed_cells": 3, ... "precision": 1.0,
+"recall": 1.0` (the suspect count varies). `--fast` replays the 15 minutes on a virtual clock that ends
+a minute before now, so the engine treats every event as on time; an explicit `--start-ms` overrides it.
+
+`npm run dev` without `VITE_SSE_URL` runs the dashboard on built-in mock data at
+`http://localhost:5173/`. Click "Inject pothole": the cell shows as suspect, then confirmed in about
+30 seconds as mock vans drive over it.
 
 ### B. Locally against a Kafka cluster
 ```
@@ -176,7 +187,8 @@ vans report the same pothole, and the cell goes 1/3, 2/3, confirmed on the map. 
 calls this route and holds no token.
 
 ## Tests
-No network is needed; Kafka is faked.
+No network is needed; Kafka is faked. Run from the repo root inside the venv from path A; the loop
+installs each service's requirements plus `requirements-test.txt` (pytest) before testing it.
 ```
 for s in sim engine advisor gateway archiver; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
 python tools/validate_schemas.py samples/good/*.json samples/bad/*.json    # good valid, every bad rejected
