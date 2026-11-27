@@ -30,7 +30,8 @@ def bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def _find(name: str, env: str) -> pathlib.Path:
-    cands = [os.environ.get(env, ""), HERE.parent / "data" / name, HERE.parents[2] / "data" / name]
+    cands = [os.environ.get(env, ""), HERE.parent / "data" / name]
+    cands += [up / "data" / name for up in HERE.parents[1:3]]   # repo root when run from a checkout
     for c in cands:
         if c and pathlib.Path(c).is_file():
             return pathlib.Path(c)
