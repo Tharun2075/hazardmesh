@@ -1,0 +1,62 @@
+# HazardMesh Kafka topics (PLAN section 3).
+# Full name = ${TOPIC_PREFIX} + name. TOPIC_PREFIX comes from the environment, default "hazardmesh_".
+# The cluster ACL is PREFIXED "hazardmesh_": topic and consumer-group names never use a hyphen
+# between prefix and name. Consumer groups: ${TOPIC_PREFIX}<service>.
+prefix_env: TOPIC_PREFIX
+prefix_default: hazardmesh_
+defaults:
+  partitions: 3
+  replication_factor: null      # null = broker default
+  config:
+    retention.ms: "86400000"     # 1 day
+    cleanup.policy: delete
+topics:
+  - name: raw-telemetry
+    key: vehicle_id
+    schema: schemas/raw.json
+    producer: hazardmesh-sim
+  - name: norm-telemetry
+    key: vehicle_id
+    schema: schemas/raw.json
+    producer: Data Utility (normalise)
+  - name: clean-telemetry
+    key: vehicle_id
+    schema: schemas/raw.json
+    producer: Split Utility (validate)
+  - name: dlq
+    key: event_id
+    schema: schemas/dlq.json
+    producer: Split Utility (validate), hazardmesh-engine
+  - name: truth
+    key: hazard_id
+    schema: schemas/truth.json
+    producer: hazardmesh-sim
+  - name: hazards
+    key: cell_id
+    schema: schemas/hazard.json
+    producer: hazardmesh-engine
+  - name: hazard-state
+    key: cell_id
+    schema: schemas/hazard.json
+    producer: hazardmesh-engine
+    config:
+      cleanup.policy: compact
+      retention.ms: "-1"         # compacted: latest state per cell is kept
+      min.cleanable.dirty.ratio: "0.1"
+      segment.ms: "3600000"
+  - name: hazards-ui
+    key: cell_id
+    schema: schemas/hazard.json
+    producer: Split Utility (route, broadcast)
+  - name: roaddesk-queue
+    key: cell_id
+    schema: schemas/hazard.json
+    producer: Split Utility (route, severity >= 2)
+  - name: positions
+    key: vehicle_id
+    schema: schemas/raw.json
+    producer: hazardmesh-engine
+  - name: advisories
+    key: vehicle_id
+    schema: schemas/advisory.json
+    producer: hazardmesh-advisor

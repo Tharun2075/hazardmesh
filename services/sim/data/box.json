@@ -1,0 +1,2 @@
+{"min_lat": 12.900, "max_lat": 12.990, "min_lon": 77.590, "max_lon": 77.680,
+ "note": "Validation box (matches the UI mock). Fixes outside it go to the DLQ with reason out_of_box."}
