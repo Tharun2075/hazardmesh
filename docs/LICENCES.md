@@ -6,6 +6,9 @@ Checked 27 Nov 2026 (S5). HazardMesh itself is MIT (`LICENSE`).
 (jszip, "MIT OR GPL-3.0-or-later"); HazardMesh takes it under MIT. A few permissive licences are outside the
 MIT / Apache-2.0 / BSD / ISC / MPL list and are flagged below for a human look; none restricts commercial use.
 
+## Allowed list (SELL)
+MIT, Apache-2.0, BSD-2/3-Clause, ISC, MPL-2.0, plus three accepted by the chair on 27 Nov 2026: 0BSD (public-domain-like, `tslib`), Zlib (`pako`, MIT AND Zlib), and PSF-2.0 (`typing_extensions`, a transitive FastAPI/pydantic dependency: permissive, OSI-approved, commercial use allowed, same licence family as Python itself).
+
 ## Web dashboard (`web/`, production dependencies)
 Command: `cd web && npx license-checker --production --summary` (153 packages, incl. transitive).
 
@@ -18,8 +21,8 @@ Command: `cd web && npx license-checker --production --summary` (153 packages, i
 | BSD-2-Clause | 3 (`@mapbox/tiny-sdf`, `@mapbox/unitbezier` x2) |
 | MIT OR Apache-2.0 | 1 (`@maplibre/mlt`) |
 | MIT OR GPL-3.0-or-later | 1 (`jszip` 3.10.2, via `@deck.gl/geo-layers` -> `@loaders.gl/3d-tiles` -> `@loaders.gl/zip`; used under MIT) |
-| MIT AND Zlib | 1 (`pako` 1.0.11) - FLAG: Zlib is permissive but not on the list |
-| 0BSD | 1 (`tslib` 2.9.1) - FLAG: 0BSD is public-domain-like, not on the list |
+| MIT AND Zlib | 1 (`pako` 1.0.11) - Zlib, allowed |
+| 0BSD | 1 (`tslib` 2.9.1) - 0BSD, allowed |
 | UNLICENSED | 1 (`hazardmesh-web` itself: `private: true` makes the checker say so; `package.json` says MIT) |
 
 Direct dependencies: `@deck.gl/core|layers|geo-layers|mapbox` 9.4.2 (MIT), `h3-js` 4.5.0 (Apache-2.0),
@@ -63,7 +66,7 @@ Source: `services/*/requirements*.txt`, `requirements-dev.txt`; licences read fr
 | typing_extensions | 4.16.0 | PSF-2.0 |
 | uvicorn | 0.54.0 | BSD-3-Clause |
 
-Flags: `typing_extensions` (PSF-2.0, permissive, not on the list; pulled in by pydantic / fastapi).
+Allowed: `typing_extensions` (PSF-2.0, permissive; pulled in by pydantic / fastapi).
 `confluent-kafka` wheels bundle librdkafka (BSD-2-Clause) and its permissive dependencies (OpenSSL Apache-2.0,
 zlib, zstd, lz4, cyrus-sasl BSD-style). `certifi` is MPL-2.0 (allowed). `pytest`, `pluggy`, `iniconfig`,
 `Pygments`, `httpx` are test-only.

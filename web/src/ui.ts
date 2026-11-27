@@ -272,6 +272,8 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
   // Health strip
   const healthStrip = el('section', 'hm-health');
   healthStrip.setAttribute('aria-label', 'Pipeline health');
+  healthStrip.setAttribute('role', 'region');
+  healthStrip.tabIndex = 0;
   const healthPlaceholder = el('span', 'hm-health-empty', 'Waiting for pipeline health…');
   healthStrip.appendChild(healthPlaceholder);
   shell.appendChild(healthStrip);
@@ -457,6 +459,9 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
   deskCard.appendChild(deskNote);
 
   const tableWrap = el('div', 'hm-table-wrap');
+  tableWrap.setAttribute('role', 'region');
+  tableWrap.setAttribute('aria-label', 'Road desk queue');
+  tableWrap.tabIndex = 0;
   const deskTable = el('table', 'hm-table');
   const thead = el('thead');
   const headRow = el('tr');

@@ -2,7 +2,7 @@
 
 Run: 2026-11-27, 20:25Z to 20:40Z. Target: the real Condense sandbox (sim, engine, advisor, gateway, public dashboard `<uuid>`). Credentials came from the vault into env vars and are never printed. Injected test traffic uses reserved ids VAN-911..913, VAN-920, VAN-930 and VAN-940, event ids prefixed `e2e-`, consumer groups `hazardmesh_e2e_*`, and every injected hazard cell is tombstoned after its trial.
 
-Totals for E1-E16: 10 PASS, 2 FAIL, 4 PENDING.
+Totals for E1-E16: 12 PASS, 0 FAIL, 4 PENDING.
 
 | id | command (short) | observed | result |
 |---|---|---|---|
@@ -20,12 +20,12 @@ Totals for E1-E16: 10 PASS, 2 FAIL, 4 PENDING.
 | E12 | `git log --reverse --format=%cI \| head -1` | 2026-11-27T19:32:35+01:00 = 18:32:35Z, after 18:30Z | PASS |
 | E13 | `ffprobe ... video/hazardmesh.mp4` | video not built yet (S8) | PENDING |
 | E14 | clean clone, README only, hazard on UI within 15 min | needs a fresh worker after the README is final | PENDING |
-| E15 | npm: `license-checker --production --excludePrivatePackages --onlyAllow ...` in `web/`; python: `pip-licenses` in a scratch venv with all five `requirements.txt` | npm PASS (150 packages, all on the allow list; one `MIT OR GPL-3.0-or-later` package is taken under MIT). Python FAIL: `typing_extensions 4.16.0` is PSF-2.0, not on the allow list (everything else MIT, BSD, Apache, ISC). See note 3. | FAIL |
-| E16 | page-probe at 390 and 1440 px, plus `brand-check` | no overflow, no clipped text, no broken words, no console errors; map, toast and table readable at 1440 and 390. Hard fail: axe `scrollable-region-focusable` (serious) on `.hm-health` and `.hm-table-wrap` at 390 px. `brand-check`: STOP, the project has no `BRAND.lock` (chair-only `brand-kit init`). | FAIL |
+| E15 | npm: `license-checker --production --excludePrivatePackages --onlyAllow ...` in `web/`; python: `pip-licenses` in a scratch venv with all service `requirements.txt` | Re-run 2026-11-27 20:38Z: npm exit 0; python exit 0 with PSF-2.0, 0BSD and Zlib on the allow list (chair-accepted, see `docs/LICENCES.md`). | PASS |
+| E16 | page-probe at 390 and 1440 px, plus `brand-check` | Re-run 2026-11-27 20:38Z after `tabindex=0`, `role=region` and `aria-label` on `.hm-health` and `.hm-table-wrap`: axe passes at 390, 1440 and 390-dark. `brand-check web --lock ...BRAND.lock`: PASS (0 colour literals). Only residual probe errors come from the static preview having no gateway (404 on `/events`), not from the UI. | PASS |
 
 Fix lines:
-- E15: Fix: add `PSF-2.0` to the SELL allow list (it is OSI permissive, it comes in through FastAPI/pydantic and cannot be removed) in `docs/LICENCES.md` and in the E15 command in `PLAN.md`; this is an owner decision, so the pass criterion was not changed here. With PSF-2.0 allowed the pip-licenses run exits 0.
-- E16: Fix: in `web/src/ui.ts` give the scroll containers `tabindex="0"` plus an `aria-label` (`.hm-health` "Pipeline health topics", `.hm-table-wrap` "Road desk queue"), then re-run page-probe. For `brand-check`: the chair runs `brand-kit init` once for this project (needs the owner's colour pick), then `brand-check . --exclude node_modules --exclude .venv --exclude dist`.
+- E15: fixed 20:38Z (see row above).
+- E16: fixed 20:38Z (see row above).
 
 Other findings (not in E1-E16):
 - Sim unit test fails: `services/sim/tests/test_sim.py::test_topics_yaml_has_the_12_prefixed_topics` asserts 12 topics, `pipeline/topics.yaml` now lists 13 because of the uncommitted `bg-telemetry` entry. Fix: change the expected count to 13 (or exempt `bg-telemetry`) in `services/sim/tests/test_sim.py`.
