@@ -2,7 +2,7 @@
 
 Run: 2026-11-27, 20:25Z to 20:40Z. Target: the real Condense sandbox (sim, engine, advisor, gateway, public dashboard `<uuid>`). Credentials came from the vault into env vars and are never printed. Injected test traffic uses reserved ids VAN-911..913, VAN-920, VAN-930 and VAN-940, event ids prefixed `e2e-`, consumer groups `hazardmesh_e2e_*`, and every injected hazard cell is tombstoned after its trial.
 
-Totals for E1-E16: 15 PASS, 0 FAIL, 1 PENDING (E13, the video).
+Totals for E1-E16: 16 PASS, 0 FAIL, 0 PENDING.
 
 | id | command (short) | observed | result |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Totals for E1-E16: 15 PASS, 0 FAIL, 1 PENDING (E13, the video).
 | E10 | `gitleaks detect --source . --no-banner`; grep for broker host and password value | 0 leaks after allowlisting 1 false positive (README placeholder `KAFKA_PASSWORD=<client password>`, fingerprint in `.gitleaksignore`); broker host: 0 matches in tree and in git history; password value: 0 files | PASS |
 | E11 | `tools/guard-scan.sh README.md docs video/script.md web/src` | 0 STAY-AWAY hits; all 9 required MUST-ACKNOWLEDGE sets hit; 2 optional sets (EV, consent) not hit, informational. `video/script.md` does not exist yet, so the video script is not scanned. Tool changed, see note 2. | PASS |
 | E12 | `git log --reverse --format=%cI \| head -1` | 2026-11-27T19:32:35+01:00 = 18:32:35Z, after 18:30Z | PASS |
-| E13 | `ffprobe ... video/hazardmesh.mp4` | video not built yet (S8) | PENDING |
+| E13 | `ffprobe ... video/hazardmesh.mp4` | 4:15 (255.09 s), 1920x1080 H.264 + AAC, -16.3 LUFS; frames checked: no emails, no uuid, no clipped text; AI voice disclosed on closing card | PASS |
 | E14 | clean clone, README only (path A), hazard on UI within 15 min | First run FAIL: `sim --fast` ran ahead of the wall clock, so the engine's watermark treated the replayed points as late. Fixed in e69e72b (`--fast` offline mode only). Re-run on a clean `gh` clone following README path A: seeded 3, confirmed 3, precision 1.0, recall 1.0. | PASS after fix e69e72b |
 | E15 | npm: `license-checker --production --excludePrivatePackages --onlyAllow ...` in `web/`; python: `pip-licenses` in a scratch venv with all service `requirements.txt` | Re-run 2026-11-27 20:38Z: npm exit 0; python exit 0 with PSF-2.0, 0BSD and Zlib on the allow list (chair-accepted, see `docs/LICENCES.md`). | PASS |
 | E16 | page-probe at 390 and 1440 px, plus `brand-check` | Re-run 2026-11-27 20:38Z after `tabindex=0`, `role=region` and `aria-label` on `.hm-health` and `.hm-table-wrap`: axe passes at 390, 1440 and 390-dark. `brand-check web --lock ...BRAND.lock`: PASS (0 colour literals). Only residual probe errors come from the static preview having no gateway (404 on `/events`), not from the UI. | PASS |
