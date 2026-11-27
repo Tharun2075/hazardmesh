@@ -30,7 +30,9 @@ secrets_mode() {
     name="${r%%|*}"; re="${r#*|}"
     # shellcheck disable=SC2086
     hits="$(printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -I -n -i -E -- "$re" 2>/dev/null \
-      | grep -v -E '127\.0\.0\.1|0\.0\.0\.0|guard-scan: allow' | cut -d: -f1,2 || true)"
+      | grep -v -E '127\.0\.0\.1|0\.0\.0\.0|guard-scan: allow' \
+      | { if [ "$name" = secret-assignment ]; then grep -v -E 'os\.environ|getenv|process\.env|secret-get'; else cat; fi; } \
+      | cut -d: -f1,2 || true)"
     if [ -n "$hits" ]; then
       fail=1
       while IFS= read -r h; do echo "FINDING $name $h"; done <<< "$hits"
