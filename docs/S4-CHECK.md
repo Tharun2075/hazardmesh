@@ -69,7 +69,7 @@ data is synthetic vans on OSM roads (no personal data). Abuse limits: `SSE_MAX_C
 ## Open issues
 1. Engine health not yet seen live: the running engine had its health topic off, so topic_health used the
    gateway fallback (`dedupe_count` null). Rerun once the engine runs with `ENGINE_HEALTH_TOPIC=health`.
-2. UI `src/types.ts` must accept the nullable fields, `stages`, `source` and `hazard_removed` (UI owner).
+2. DONE (web/, 27 Nov): `src/types.ts` accepts the nullable fields, `stages`, `source` and `hazard_removed`.
 3. `all_stages_on_condense` stays null: nothing on Kafka proves where a stage runs. A Condense API read
    (or a per-stage runtime flag in health.json) is needed before it can be true.
 4. Accuracy: truth is read from the start of `hazardmesh_truth`, so seeds from every sim run in the last
@@ -79,6 +79,6 @@ data is synthetic vans on OSM roads (no personal data). Abuse limits: `SSE_MAX_C
 6. Condense "Expose HTTPs" public URL format is still unproven (DEPLOY-RECIPE); deploy is the next step.
 7. Synthetic rows left on Kafka from this test: 1 hazard on hazards-ui (1-day retention), 6 VAN-801
    positions, VAN-801 advisories; the hazard-state cell was tombstoned.
-8. UI `web-draft/src/source.ts` builds the inject URL with `new URL('/demo/inject', url)`: that drops a path prefix
+8. DONE (web/, 27 Nov): the page no longer calls inject at all (tools/demo_inject.py does). Was: UI `web-draft/src/source.ts` built the inject URL with `new URL('/demo/inject', url)`: that drops a path prefix
    and sends no `X-Demo-Token`. The UI owner must follow the updated CONTRACT.md line (relative URL, token asked at click).
    The SSE URL itself is fine if `VITE_SSE_URL` is the full prefixed URL.

@@ -1,0 +1,4 @@
+# Filled by tools/bundle_gateway.sh from web/dist; never committed.
+*
+!.gitignore
+!.gitkeep

@@ -1,0 +1,731 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Geist', system-ui, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+}
+
+.hm-mono {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.hm-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+/* Header */
+.hm-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.hm-brand {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hm-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.hm-subtitle {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.hm-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.hm-tab {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hm-tab[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.hm-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hm-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.hm-conn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+.hm-conn--live .hm-conn-dot {
+  background: var(--success);
+}
+
+.hm-conn--mock .hm-conn-dot {
+  background: var(--accent);
+}
+
+.hm-conn--connecting .hm-conn-dot,
+.hm-conn--reconnecting .hm-conn-dot {
+  background: var(--warn);
+}
+
+.hm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hm-btn--accent {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.hm-btn--icon {
+  padding: 0;
+  width: 40px;
+}
+
+.hm-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Health strip */
+.hm-health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-x: auto;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.hm-health-empty {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.hm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
+.hm-chip-name {
+  color: var(--muted);
+}
+
+.hm-chip-val {
+  color: var(--ink);
+}
+
+.hm-chip--ok {
+  border-color: color-mix(in srgb, var(--success) 55%, var(--line));
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+}
+
+.hm-chip--warn {
+  border-color: color-mix(in srgb, var(--warn) 60%, var(--line));
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
+  color: var(--warn);
+}
+
+.hm-chip-bang {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-weight: 700;
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+/* Main layout */
+.hm-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hm-panel {
+  flex: 1;
+  min-width: 0;
+}
+
+.hm-panel[hidden] {
+  display: none;
+}
+
+.hm-panel--map {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hm-map-container {
+  position: relative;
+  width: 100%;
+  height: 52vh;
+  min-height: 320px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.hm-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .hm-panel--map {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .hm-map-container {
+    flex: 1;
+    height: auto;
+    min-height: 420px;
+    min-width: 0;
+  }
+
+  .hm-sidebar {
+    width: 340px;
+    flex-shrink: 0;
+  }
+}
+
+/* Cards */
+.hm-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hm-card-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.hm-muted-text {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.hm-footnote {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* Van panel */
+.hm-van-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hm-van-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hm-van-id {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.hm-van-telemetry {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.hm-cab-screen {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.hm-cab-screen--alert {
+  border-color: var(--error);
+  background: color-mix(in srgb, var(--error) 12%, var(--bg));
+}
+
+.hm-cab-clear {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.hm-cab-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hm-cab-alert-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--error);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.hm-cab-msg {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Latency meter */
+.hm-lat-nums {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.hm-lat-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hm-lat-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.hm-lat-value {
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+.hm-lat-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.hm-lat-tick {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--muted);
+}
+
+.hm-lat-marker {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--surface);
+  background: var(--muted);
+}
+
+.hm-lat-marker--ok {
+  background: var(--success);
+}
+
+.hm-lat-marker--warn {
+  background: var(--warn);
+}
+
+.hm-lat-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+
+.hm-lat-state {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.hm-lat-state--ok {
+  color: var(--success);
+}
+
+.hm-lat-state--warn {
+  color: var(--warn);
+}
+
+.hm-lat-samples {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+/* Hazard counts */
+.hm-counts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hm-count-tile {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hm-count-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hm-count-num {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.hm-count-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.hm-hex--suspect {
+  color: var(--warn);
+}
+
+.hm-hex--confirmed {
+  color: var(--error);
+}
+
+.hm-hex--expired {
+  color: var(--muted);
+}
+
+/* Accuracy */
+.hm-acc-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hm-acc-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.hm-acc-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hm-acc-val {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.hm-acc-counts {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* Van list */
+.hm-van-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hm-van-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hm-van-row--selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+
+.hm-van-row-id {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.hm-van-row-speed {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin-left: auto;
+}
+
+.hm-van-row-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--error);
+  background: color-mix(in srgb, var(--error) 14%, var(--surface));
+  color: var(--error);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Road desk */
+.hm-desk-note {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line));
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg));
+  font-size: 0.8125rem;
+}
+
+.hm-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.hm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  min-width: 640px;
+}
+
+.hm-table th,
+.hm-table td {
+  padding: 10px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.hm-table th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.hm-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.hm-state-pill--suspect {
+  color: var(--warn);
+}
+
+.hm-state-pill--confirmed {
+  color: var(--error);
+}
+
+.hm-state-pill--expired {
+  color: var(--muted);
+}
+
+.hm-desk-empty {
+  padding: 16px 0;
+}
+
+/* Toasts */
+.hm-toast-stack {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(92vw, 440px);
+  pointer-events: none;
+}
+
+.hm-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--error);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  pointer-events: auto;
+}
+
+.hm-toast .hm-warn-svg {
+  color: var(--error);
+  flex-shrink: 0;
+}
+
+/* Footer */
+.hm-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 4px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.hm-footer-sep {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Integrator: on wide screens the health strip wraps so the Condense badge is never cut off. */
+@media (min-width: 900px) {
+  .hm-health { flex-wrap: wrap; overflow-x: visible; }
+}
+
+/* Integrator: the hidden attribute must win over component display rules. */
+[hidden] { display: none !important; }

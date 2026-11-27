@@ -17,7 +17,8 @@ from hazardmesh_gateway.feed import FakeFeed
 from hazardmesh_gateway.state import Config, State
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-CONTRACT = REPO.parent / "web-draft" / "CONTRACT.md"
+CONTRACT = next((p for p in (REPO / "web" / "CONTRACT.md", REPO.parent / "web-draft" / "CONTRACT.md") if p.exists()),
+                REPO / "web" / "CONTRACT.md")
 T0 = 1_795_800_000_000
 CELL = "8a618925a347fff"
 
@@ -403,6 +404,28 @@ def test_root_path_prefix():
         assert parse_sse(c.get("/3f9c-deploy-uuid/events").text)[0][0] == "snapshot"
         assert c.get("/other-prefix/health").status_code == 404
     assert Settings.from_env({"ROOT_PATH": "/x/"}).root_path == "/x"
+
+
+def test_static_ui_under_prefix_routes_win(tmp_path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text('<!doctype html><script type="module" src="./assets/app.js"></script>')
+    (tmp_path / "assets" / "app.js").write_text("console.log(1)")
+    app, feed, _ = make(root_path="/3f9c-deploy-uuid", static_dir=str(tmp_path), max_events=1)
+    with TestClient(app) as c:
+        for p in ("/3f9c-deploy-uuid/", "/"):   # local ROOT_PATH and an ingress that strips the prefix
+            r = c.get(p)
+            assert r.status_code == 200 and "text/html" in r.headers["content-type"] and "./assets/app.js" in r.text
+        assert c.get("/3f9c-deploy-uuid/assets/app.js").text == "console.log(1)"
+        ev = c.get("/3f9c-deploy-uuid/events")
+        assert ev.headers["content-type"].startswith("text/event-stream")
+        assert parse_sse(ev.text)[0][0] == "snapshot"
+        assert c.get("/3f9c-deploy-uuid/health").json()["status"] == "ok"
+        assert c.get("/3f9c-deploy-uuid/nope.js").status_code == 404
+
+
+def test_dockerfile_ships_static_ui():
+    src = (REPO / "services" / "gateway" / "Dockerfile").read_text()
+    assert "COPY static/ static/" in src and "GATEWAY_STATIC_DIR=/app/static" in src
 
 
 def test_port_from_portNumber(monkeypatch):

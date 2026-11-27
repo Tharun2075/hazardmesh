@@ -1,11 +1,17 @@
-# hazardmesh-gateway: Condense custom app with "Expose HTTPs Server" (FastAPI + SSE).
-# Build context: services/gateway  ->  docker build -t hazardmesh-gateway services/gateway
+# hazardmesh-gateway: Condense custom app with "Expose HTTPs Server" (FastAPI + SSE + the dashboard).
+# Build context: services/gateway. Condense builds from the uploaded app folder (Dockerfile at its root, no repo
+# around it), so the dashboard is pre-built on the Mac and copied in: tools/bundle_gateway.sh runs `npm run build`
+# in web/, copies web/dist into services/gateway/static/ and makes the upload tarball.
+#   tools/bundle_gateway.sh && docker build -t hazardmesh-gateway services/gateway
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY hazardmesh_gateway/ hazardmesh_gateway/
+# The dashboard build (web/dist). Without the bundle step it holds only .gitkeep and "/" answers 404 (API still works).
+COPY static/ static/
+ENV GATEWAY_STATIC_DIR=/app/static
 RUN chmod -R a+rX /app && useradd --uid 10001 --no-create-home gateway
 USER gateway
 EXPOSE 8080

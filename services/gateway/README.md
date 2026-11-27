@@ -1,7 +1,14 @@
 # hazardmesh-gateway
 
 Condense custom app with "Expose HTTPs Server" (FastAPI). Reads Kafka and serves the UI one
-Server-Sent Events stream, exactly as in the UI contract (`web-draft/CONTRACT.md`).
+Server-Sent Events stream, exactly as in the UI contract (`web/CONTRACT.md`). It also serves the dashboard
+itself (the `web/` build, StaticFiles at `/`, mounted after the API routes so `/events`, `/sse`, `/health` and
+`/demo/inject` always win): one public URL, `https://app.condense.io/<deployment-uuid>/`, for page and stream.
+
+Bundle + build: Condense builds the uploaded app folder (Dockerfile at its root, no repo around it), so the UI is built
+on the Mac: `tools/bundle_gateway.sh [out.tgz]` runs `npm ci && npm run build` in `web/`, copies `web/dist` into
+`static/` (git-ignored) and writes the upload tarball (DEPLOY-RECIPE step 3). The image sets
+`GATEWAY_STATIC_DIR=/app/static`. Local: `tools/bundle_gateway.sh && docker build -t hazardmesh-gateway services/gateway`.
 
 - `GET /events` (alias `/sse`): `retry: 3000`, then `snapshot` (vans, hazards, road desk, last health,
   last accuracy), then live `van_position`, `latency_sample` (1/s), `hazard_cell`, `hazard_removed`,
