@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Tharun2075/hazardmesh/schemas/position.json",
+  "title": "hazardmesh van position",
+  "description": "Latest accepted fix per van (topic <prefix>positions, key = vehicle_id), written by hazardmesh-engine. Mirrors CONTRACT.md van_position; gateway_ts_ms is added by the gateway only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "event_id": {"type": "string", "minLength": 8, "maxLength": 64, "description": "unique per fix (dedupe key)"},
+    "vehicle_id": {"type": "string", "pattern": "^VAN-[0-9]{2,4}$", "description": "vehicle id only; no driver id (data minimisation)"},
+    "lat": {"type": "number", "minimum": -90, "maximum": 90},
+    "lon": {"type": "number", "minimum": -180, "maximum": 180},
+    "heading_deg": {"type": "number", "minimum": 0, "exclusiveMaximum": 360, "description": "0 = north, clockwise"},
+    "speed_kmh": {"type": "number", "minimum": 0, "maximum": 150},
+    "cell_id": {"type": "string", "pattern": "^[0-9a-f]{15}$", "description": "H3 resolution-10 cell of the fix"},
+    "event_ts_ms": {"type": "integer", "minimum": 0, "description": "device event time, Unix epoch ms UTC"},
+    "gateway_ts_ms": {"type": "integer", "minimum": 0, "description": "set by the gateway only"}
+  },
+  "required": ["schema_version", "event_id", "vehicle_id", "lat", "lon", "heading_deg", "speed_kmh", "cell_id", "event_ts_ms"],
+  "additionalProperties": false
+}

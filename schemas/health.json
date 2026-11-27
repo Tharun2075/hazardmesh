@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Tharun2075/hazardmesh/schemas/health.json",
+  "title": "hazardmesh engine health",
+  "description": "Counters from hazardmesh-engine, about 1 per second (topic <prefix>health, key = stage). The gateway turns them into the CONTRACT.md topic_health event and adds stages_running, stages_total and all_stages_on_condense.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "ts_ms": {"type": "integer", "minimum": 0},
+    "stage": {"type": "string"},
+    "topics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {"topic": {"type": "string"}, "msg_per_s": {"type": "number", "minimum": 0}},
+        "required": ["topic", "msg_per_s"],
+        "additionalProperties": false
+      }
+    },
+    "dlq_count": {"type": "integer", "minimum": 0, "description": "records this engine sent to <prefix>dlq since start"},
+    "dlq_last_reason": {"type": "string", "enum": ["", "late", "out_of_box", "bad_speed", "missing_field", "bad_type", "bad_json"]},
+    "dedupe_count": {"type": "integer", "minimum": 0, "description": "duplicates dropped by event_id"},
+    "late_count": {"type": "integer", "minimum": 0},
+    "in_count": {"type": "integer", "minimum": 0},
+    "cells_suspect": {"type": "integer", "minimum": 0},
+    "cells_confirmed": {"type": "integer", "minimum": 0},
+    "cells_expired": {"type": "integer", "minimum": 0},
+    "watermark_ms": {"type": ["integer", "null"], "description": "newest event time minus allowed lateness"}
+  },
+  "required": ["schema_version", "ts_ms", "stage", "topics", "dlq_count", "dlq_last_reason", "dedupe_count"],
+  "additionalProperties": false
+}
