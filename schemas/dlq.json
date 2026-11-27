@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Tharun2075/hazardmesh/schemas/dlq.json",
+  "title": "hazardmesh dead-letter record",
+  "description": "A rejected input (topic <prefix>dlq, key = event_id or null).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "event_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "late",
+        "out_of_box",
+        "bad_speed",
+        "missing_field",
+        "bad_type",
+        "bad_json"
+      ]
+    },
+    "detail": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "stage": {
+      "type": "string",
+      "description": "service that rejected it, e.g. hazardmesh-engine"
+    },
+    "source_topic": {
+      "type": "string"
+    },
+    "dlq_ts_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch milliseconds, UTC"
+    },
+    "original": {
+      "description": "the rejected payload (object, or raw string if not JSON)",
+      "type": [
+        "object",
+        "string"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "event_id",
+    "reason",
+    "stage",
+    "source_topic",
+    "dlq_ts_ms",
+    "original"
+  ],
+  "additionalProperties": false
+}

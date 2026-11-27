@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Tharun2075/hazardmesh/schemas/advisory.json",
+  "title": "hazardmesh advisory",
+  "description": "Advice to a van heading towards a hazard cell (topic <prefix>advisories, key = vehicle_id). Mirrors CONTRACT.md advisory. Decision support only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "vehicle_id": {
+      "type": "string",
+      "pattern": "^VAN-[0-9]{2,4}$",
+      "description": "vehicle id only; no driver id (data minimisation)"
+    },
+    "cell_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{15}$",
+      "description": "H3 resolution-10 cell, 15 hex chars"
+    },
+    "distance_m": {
+      "type": "integer",
+      "minimum": 0,
+      "multipleOf": 50
+    },
+    "severity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![\\s\\S]*\\b[Ss][Aa][Ff][Ee]\\b)",
+      "description": "never contains the word 'safe'"
+    },
+    "event_ts_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch milliseconds, UTC"
+    },
+    "valid_until_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch milliseconds, UTC"
+    }
+  },
+  "required": [
+    "schema_version",
+    "vehicle_id",
+    "cell_id",
+    "distance_m",
+    "severity",
+    "message",
+    "event_ts_ms",
+    "valid_until_ms"
+  ],
+  "additionalProperties": false
+}

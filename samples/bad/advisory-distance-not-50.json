@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "vehicle_id": "VAN-21",
+  "cell_id": "8a618925c4a7fff",
+  "distance_m": 310,
+  "severity": 2,
+  "message": "Hazard ahead 300 m, slow down",
+  "event_ts_ms": 1764271921000,
+  "valid_until_ms": 1764271981000
+}

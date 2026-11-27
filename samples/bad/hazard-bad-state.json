@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "cell_id": "8a618925c4a7fff",
+  "state": "fixed",
+  "vans_confirming": 3,
+  "vans_required": 3,
+  "severity": 2,
+  "street_name": "80 Feet Road",
+  "lat": 12.9352,
+  "lon": 77.6245,
+  "first_seen_ms": 1764271800000,
+  "last_seen_ms": 1764271920000,
+  "expires_at_ms": 1764275520000,
+  "event_ts_ms": 1764271920000
+}

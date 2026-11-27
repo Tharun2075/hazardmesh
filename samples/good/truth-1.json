@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "hazard_seeded",
+  "hazard_id": "PH-1",
+  "cell_id": "8a618925c4a7fff",
+  "lat": 12.9352,
+  "lon": 77.6245,
+  "street_name": "80 Feet Road",
+  "severity": 2,
+  "vehicle_id": null,
+  "event_id": null,
+  "event_ts_ms": 1764271800000
+}

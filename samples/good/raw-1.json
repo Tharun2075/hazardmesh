@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "event_id": "VAN-07-1764271800000-0042",
+  "vehicle_id": "VAN-07",
+  "event_ts_ms": 1764271800000,
+  "lat": 12.9352,
+  "lon": 77.6245,
+  "speed_kmh": 27.5,
+  "heading_deg": 41.0,
+  "brake": false,
+  "z_shock_g": 0.18
+}

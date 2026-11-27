@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Tharun2075/hazardmesh/schemas/truth.json",
+  "title": "hazardmesh simulator ground truth",
+  "description": "Seeded hazards and true pothole hits, for accuracy scoring only (topic <prefix>truth, key = hazard_id). Never used by the engine.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "hazard_seeded",
+        "hazard_hit",
+        "false_shock"
+      ]
+    },
+    "hazard_id": {
+      "type": "string"
+    },
+    "cell_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{15}$",
+      "description": "H3 resolution-10 cell, 15 hex chars"
+    },
+    "lat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "lon": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "street_name": {
+      "type": "string"
+    },
+    "severity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "vehicle_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "raw fix that carries the hit, if any"
+    },
+    "event_ts_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch milliseconds, UTC"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "hazard_id",
+    "cell_id",
+    "lat",
+    "lon",
+    "event_ts_ms"
+  ],
+  "additionalProperties": false
+}

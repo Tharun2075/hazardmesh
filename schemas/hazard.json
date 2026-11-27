@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Tharun2075/hazardmesh/schemas/hazard.json",
+  "title": "hazardmesh hazard cell",
+  "description": "Hazard state per road cell (topics <prefix>hazards, <prefix>hazard-state compacted, <prefix>hazards-ui; key = cell_id). Mirrors web-draft CONTRACT.md hazard_cell.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "cell_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{15}$",
+      "description": "H3 resolution-10 cell, 15 hex chars"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "suspect",
+        "confirmed",
+        "expired"
+      ]
+    },
+    "vans_confirming": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "vans_required": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "severity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "street_name": {
+      "type": "string"
+    },
+    "lat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "lon": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "first_seen_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch milliseconds, UTC"
+    },
+    "last_seen_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch milliseconds, UTC"
+    },
+    "expires_at_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch milliseconds, UTC"
+    },
+    "event_ts_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "event time of the hit that changed the cell"
+    },
+    "gateway_ts_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "set by the gateway only"
+    }
+  },
+  "required": [
+    "schema_version",
+    "cell_id",
+    "state",
+    "vans_confirming",
+    "vans_required",
+    "severity",
+    "street_name",
+    "lat",
+    "lon",
+    "first_seen_ms",
+    "last_seen_ms",
+    "expires_at_ms",
+    "event_ts_ms"
+  ],
+  "additionalProperties": false
+}
