@@ -14,7 +14,8 @@ python -m hazardmesh_sim --vans 30 --rate 1                           # live, en
 python -m hazardmesh_sim --inject-late 0.02 --inject-dup 0.02 --inject-bad 0.02   # DLQ tests
 ```
 Env: `KAFKA_BOOTSTRAP`, `KAFKA_USER`, `KAFKA_PASSWORD`, `TOPIC_PREFIX` (default `hazardmesh_`);
-every flag also reads `SIM_<FLAG>`. SASL_PLAINTEXT + SCRAM-SHA-512, retries and reconnect backoff.
+every flag also reads `SIM_<FLAG>`. Locally: `KAFKA_PASSWORD="$(secret-get condense-kafka-sandbox hazardmesh-kafka)"`
+(the Kafka client password, not the dashboard login); on Condense set it in the masked ENV panel. SASL_PLAINTEXT + SCRAM-SHA-512, retries and reconnect backoff.
 Tests: `pip install -r requirements.txt -r requirements-test.txt && pytest` (no network).
 
 `data/` is a copy of the repo's `data/` (OpenStreetMap, ODbL) so the build context is

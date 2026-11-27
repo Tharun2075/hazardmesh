@@ -10,22 +10,26 @@
 - 15-min dry run, 30 vans, seed 42: 27,000 fixes; distinct vans per pothole PH-1 6, PH-2 4, PH-3 4.
 - `tools/guard-scan.sh`: clean before every push.
 
-## Live (Condense Kafka sandbox): BLOCKED
-- Client: bootstrap from env, user `hazardmesh`, SASL_PLAINTEXT, password from the secret store (never printed).
-- Result: TCP connects, SASL handshake OK, then `SASL authentication error: invalid credentials` with
-  SCRAM-SHA-512 (and SCRAM-SHA-256 tried once). The S0 smoke test hit the same error independently.
-- The stored password is the Kafka *dashboard* login; it does not work for a Kafka client.
-- Not done yet because of this: topic creation (`tools/kafka-check.sh create`), 60 s live sim run at
-  `--vans 5`, consume-back count.
-- Sim behaviour with bad creds: it logs the auth errors, does not hang, and exits non-zero after flush
-  timeout (unflushed > 0), so a platform restart policy applies.
+## Live (Condense Kafka sandbox): PASS (27 Nov 2026, 18:56-18:58 UTC)
+- First try failed (`invalid credentials`): the Kafka *dashboard* login is not the client password.
+  The client password is separate: dashboard > Hackathon > Monitoring > Connection details
+  ("Show password"). Stored as `condense-kafka-sandbox/hazardmesh-kafka`; never printed or committed.
+- `list_topics`: OK, 2 brokers, 0 topics before we started.
+- `tools/kafka-check.sh create`: all 11 topics from pipeline/topics.yaml created, 3 partitions each.
+- `tools/kafka-check.sh topics`: 11 visible, all with prefix `hazardmesh_`; no unprefixed topics or groups.
+- Sim `--vans 5 --duration 60` as an external Kafka client: 300 fixes, sent 303 (300 raw + 3 truth),
+  failed 0, unflushed 0, exit 0.
+- Consume back since run start: `hazardmesh_raw-telemetry` 300 of 300 expected (5 vans x 60 s),
+  `hazardmesh_truth` 3 (the seeded-pothole announcements). `tail` shows valid raw fixes keyed by vehicle_id.
+- No pothole hits in this short 5-van run (expected; the 15-min, 30-van dry run shows >= 4 vans per pothole).
 
-## To finish when a working client password (or SCRAM user) arrives
+## Repeat
 ```
-export KAFKA_BOOTSTRAP=... KAFKA_USER=hazardmesh KAFKA_PASSWORD="$(secret-get ...)"
+export KAFKA_BOOTSTRAP=<bootstrap from the dashboard> KAFKA_USER=hazardmesh
+export KAFKA_PASSWORD="$(secret-get condense-kafka-sandbox hazardmesh-kafka)"
 tools/kafka-check.sh create && tools/kafka-check.sh topics
 T0=$(date +%s000); (cd services/sim && python -m hazardmesh_sim --vans 5 --duration 60)
-tools/kafka-check.sh count raw-telemetry $T0     # expect ~300 (5 vans x 60 s)
-tools/kafka-check.sh count truth $T0              # expect >= 3 (seeded announcements)
+tools/kafka-check.sh count raw-telemetry $T0     # expect 300
+tools/kafka-check.sh count truth $T0             # expect >= 3
 tools/kafka-check.sh tail raw-telemetry 3
 ```

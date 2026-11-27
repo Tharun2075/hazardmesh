@@ -5,6 +5,8 @@
 #   tools/kafka-check.sh count raw-telemetry [SINCE_MS]
 #   tools/kafka-check.sh create            (topics from pipeline/topics.yaml)
 # Needs KAFKA_BOOTSTRAP, KAFKA_USER, KAFKA_PASSWORD (TOPIC_PREFIX optional). The password is never printed.
+# Our client password: KAFKA_PASSWORD="$(secret-get condense-kafka-sandbox hazardmesh-kafka)"
+# (the Kafka client password from the dashboard's Connection details, not the dashboard login).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="$ROOT/.venv/bin/python"; [ -x "$PY" ] || PY=python3
