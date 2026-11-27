@@ -1,28 +1,201 @@
 # HazardMesh
 
-One van hits a pothole; every van behind it is warned in under 5 seconds.
+**One van hits a pothole; every van behind it gets a warning within seconds.**
 
-HazardMesh is a streaming prototype for the Configure 2026 mobility hackathon, built on Condense
-(Kafka). Delivery vans report GPS, speed, braking and vertical shock; when three distinct vans
-feel a shock in the same road cell within 15 minutes, the cell becomes a confirmed hazard and vans
-heading towards it get an advisory. A municipal road desk sees a queue of confirmed cells for
-human review.
+HazardMesh is a real-time road-hazard pipeline that runs on Condense (Zeliot's managed Kafka platform).
+Delivery vans in Bengaluru send GPS, speed, braking and vertical shock once a second. When three
+different vans feel a shock in the same small road cell (H3 resolution 10) within 15 minutes, the cell
+becomes a confirmed hazard. Vans heading towards it get an advisory ("Hazard ahead 300 m, slow down").
+A municipal road desk sees a queue of confirmed cells with street names, and a person reviews each one.
+It is a prototype built in the Configure 2026 hackathon, not a certified product: advisory only, and a
+human decides what happens next. All telemetry is **synthetic data**: simulated vans driving on real
+OpenStreetMap roads in Bengaluru. No personal data is used.
 
-Status: work in progress. Prototype on simulated telemetry (synthetic data, no personal data);
-decision support only, not a certified product. Road geometry from OpenStreetMap (ODbL).
+- Live demo: `<DEMO_URL>`
+- Team: HazardMesh. Author: Dr. Tharun Reddy Kandukuri.
+- Write-up: [docs/WRITEUP.md](docs/WRITEUP.md). Condense details: [docs/CONDENSE.md](docs/CONDENSE.md).
+  Declarations (AI tools, licences, data): [DECLARATIONS.md](DECLARATIONS.md).
 
-## Layout
-- `schemas/` JSON Schemas (draft 2020-12) for raw telemetry, hazards, advisories and DLQ records
-- `pipeline/topics.yaml` Kafka topics (prefix from `TOPIC_PREFIX`, default `hazardmesh_`)
-- `services/sim/` telemetry simulator (Condense custom input connector or external Kafka client)
-- `services/advisor/` positions x confirmed hazards -> advisories (Condense custom transform)
-- `services/gateway/` FastAPI: Kafka -> one SSE stream for the UI, `/health`, `/demo/inject`
-- `data/osm-segments-blr.csv` prebaked OpenStreetMap road points (ODbL)
-- `tools/` schema validation, Kafka check, guard scan
+![HazardMesh dashboard: live map of Bengaluru with moving vans, confirmed hazard cells, the van display and pipeline health](docs/shots/live-desktop-1440-dark.png)
+
+## Architecture
+
+![Architecture: simulator, Kafka topics, engine, advisor and gateway on Condense, then the browser](docs/architecture.svg)
+
+Four custom apps run as nodes in our Condense workspace pipeline. They talk to each other only through
+Kafka topics with the team prefix `hazardmesh_`:
+
+| Condense node | Type | Reads | Writes |
+|---|---|---|---|
+| `hazardmesh-sim` | Input Connector | (none) | `raw-telemetry`, `truth` |
+| `hazardmesh-engine` | Transform | `raw-telemetry`, `hazard-state` (on start) | `dlq`, `positions`, `hazards`, `hazard-state` (compacted), `hazards-ui`, `roaddesk-queue`, `health` |
+| `hazardmesh-advisor` | Transform | `hazard-state`, `hazards-ui`, `positions` | `advisories`, `health` |
+| `hazardmesh-gateway` | Output Connector, Expose HTTPs Server | `positions`, `hazard-state`, `hazards-ui`, `roaddesk-queue`, `advisories`, `health`, `dlq`, `truth` | one Server-Sent Events stream, the dashboard, `/health` |
+
+What happens to one record:
+1. **Validate**: fields and types against `schemas/raw.json`, inside the Bengaluru box, speed 0 to 150 km/h.
+   Anything else goes to the dead-letter topic `dlq` with a reason (`bad_json`, `bad_type`,
+   `missing_field`, `out_of_box`, `bad_speed`, `late`, `future_ts`), and the pipeline keeps flowing.
+2. **Dedupe** by `event_id`; **watermark** on event time with 30 s allowed lateness.
+3. **Cell**: a shock above the threshold is placed in an H3 resolution-10 cell and matched to the nearest
+   named OpenStreetMap street.
+4. **Window**: a sliding 15-minute window per cell counts distinct vans: suspect 1/3, 2/3, confirmed at 3.
+   One van hitting the same spot three times stays at 1/3.
+5. **TTL**: a confirmed cell expires 60 minutes of event time after its last hit; the compacted
+   `hazard-state` topic keeps the latest state per cell, so a restart or a page reload loses nothing.
+6. **Advise**: the advisor joins van positions with confirmed cells and warns vans that are heading
+   towards a cell within 500 m (one advisory per van and cell, repeated after 5 minutes at most).
+7. **Show**: the gateway turns all topics into one SSE stream for the dashboard (map, van display,
+   latency meter, pipeline health, accuracy against the simulator's ground truth, road-desk queue).
+
+How each Condense feature is used (custom apps, topics and ACL prefix, the DLQ, the compacted state,
+Expose HTTPs, canvas, logs and observability): [docs/CONDENSE.md](docs/CONDENSE.md).
+
+## Repository layout
+- `services/sim/` telemetry simulator (Condense Input Connector)
+- `services/engine/` validate, DLQ, dedupe, watermark, H3 window, 3-van confirm, TTL, routing (Transform)
+- `services/advisor/` positions x confirmed hazards -> advisories (Transform)
+- `services/gateway/` FastAPI: Kafka -> one SSE stream, serves the dashboard, `/health` (Output Connector)
+- `web/` the dashboard (Vite + TypeScript, MapLibre GL, deck.gl, h3-js); contract in `web/CONTRACT.md`
+- `schemas/` JSON Schemas (draft 2020-12) for every topic; `samples/good` and `samples/bad` test records
+- `pipeline/topics.yaml` every topic, key, schema, producer and config (prefix from `TOPIC_PREFIX`)
+- `data/osm-segments-blr.csv` prebaked OpenStreetMap road points for the Bengaluru box (ODbL)
+- `tools/` schema validator, Kafka check, gateway bundler, demo inject, guard scan
+- `docs/` architecture, write-up, Condense notes, check reports, licences, screenshots
+
+## Dependencies
+- Python 3.12 for the services (each has `requirements.txt` and `requirements-test.txt`; main packages:
+  confluent-kafka, h3, jsonschema, FastAPI, uvicorn, PyYAML).
+- Node.js 20+ and npm for the dashboard (`web/package.json`).
+- A Kafka cluster with SASL. On Condense this is the event's shared cluster; our ACL allows only topics
+  and consumer groups starting with `hazardmesh_`.
+- Docker only if you want to build the service images locally (Condense builds them on Publish).
+- Every licence is listed in [docs/LICENCES.md](docs/LICENCES.md).
 
 ## Configuration
-All connection settings come from the environment only: `KAFKA_BOOTSTRAP`, `KAFKA_USER`,
-`KAFKA_PASSWORD`, `TOPIC_PREFIX`. Nothing secret is stored in this repository.
+All settings come from environment variables. No password, token or broker address is stored in this
+repository. On Condense the values are set in each app's Environment Variables panel, and the password
+field is masked.
+
+Shared by every service:
+
+| Variable | Meaning |
+|---|---|
+| `KAFKA_BOOTSTRAP` | broker host:port |
+| `KAFKA_USER` | Kafka client user |
+| `KAFKA_PASSWORD` | Kafka client password (Password type on Condense; never commit it) |
+| `TOPIC_PREFIX` | topic and consumer-group prefix, default `hazardmesh_` |
+| `KAFKA_SECURITY_PROTOCOL` | default `SASL_PLAINTEXT` |
+| `KAFKA_SASL_MECHANISM` | default `SCRAM-SHA-512` |
+| `LOG_LEVEL` | Python log level |
+
+Per service (all optional; defaults are in each service README):
+
+| Service | Variables |
+|---|---|
+| sim | `SIM_VANS`, `SIM_RATE`, `SIM_SEED`, `SIM_DURATION`, `SIM_VIA_POTHOLE`, `SIM_FALSE_SHOCK`, `SIM_DETECT`, `SIM_INJECT_LATE`, `SIM_LATE_BY_S`, `SIM_INJECT_DUP`, `SIM_INJECT_BAD`, `SIM_DRY_RUN`, `KAFKA_IDEMPOTENCE` |
+| engine | `ENGINE_OFFSET_RESET`, `ENGINE_SHOCK_G`, `ENGINE_VANS_REQUIRED`, `ENGINE_WINDOW_S`, `ENGINE_LATENESS_S`, `ENGINE_CATCHUP_LATENESS_S`, `ENGINE_FUTURE_SKEW_S`, `ENGINE_TTL_S`, `ENGINE_PURGE_S`, `ENGINE_SNAP_M`, `ENGINE_RESTORE`, `ENGINE_HEALTH_TOPIC`, `ENGINE_HEALTH_S`, `ENGINE_HEALTH_WINDOW_S`, `ENGINE_DATA_DIR`, `ENGINE_STDIN` |
+| advisor | `ADVISOR_RADIUS_M`, `ADVISOR_MIN_M`, `ADVISOR_CONE_DEG`, `ADVISOR_VALID_S`, `ADVISOR_REPEAT_S`, `ADVISOR_HEALTH_TOPIC`, `ADVISOR_HEALTH_S` |
+| gateway | `portNumber` (set by Condense Expose HTTPs), `PORT`, `ROOT_PATH`, `ALLOWED_ORIGINS`, `SSE_MAX_CLIENTS`, `GATEWAY_PING_S`, `GATEWAY_STAGES`, `GATEWAY_STAGE_FRESH_S`, `GATEWAY_STATIC_DIR`, `GATEWAY_DEMO_INJECT`, `DEMO_TOKEN`, `GATEWAY_INJECT_EVERY_S` |
+| web (build time) | `VITE_SSE_URL` (dev server only) |
+| tools | `GATEWAY_URL`, `DEMO_TOKEN` (`tools/demo_inject.py`) |
+
+## The data generator
+`services/sim` drives N delivery vans (default 30) on shortest-path trips over the prebaked
+OpenStreetMap roads of a Koramangala / HSR Layout / Indiranagar box at 1 Hz. Three potholes are seeded
+from `--seed`; a van passing within about 10 m gets a vertical shock spike (severity x speed, with noise,
+90% detection). Random shocks away from potholes (kerbs, speed bumps) produce false alarms on purpose.
+The seeded potholes also go to the `truth` topic, which is used only to score accuracy. Flags can add
+late, duplicate and malformed records to exercise the DLQ.
+
+```
+cd services/sim && pip install -r requirements.txt
+python -m hazardmesh_sim --dry-run --fast --vans 5 --duration 10        # JSON lines on stdout, no Kafka
+python -m hazardmesh_sim --vans 30 --rate 1                             # live, Kafka from env
+python -m hazardmesh_sim --inject-late 0.02 --inject-dup 0.02 --inject-bad 0.02
+```
+
+## Reproduce the demo
+
+### A. Offline, no Kafka (2 minutes)
+```
+cd services/sim && pip install -r requirements.txt
+python -m hazardmesh_sim --dry-run --fast --duration 900 > /tmp/sim.jsonl   # 15 simulated minutes
+cd ../engine && pip install -r requirements.txt
+python -m hazardmesh_engine.score /tmp/sim.jsonl                            # precision / recall vs truth
+python -m hazardmesh_engine --stdin < /tmp/sim.jsonl | head                 # engine outputs as JSON lines
+cd ../../web && npm ci && npm run dev                                       # dashboard on mock data
+```
+
+### B. Locally against a Kafka cluster
+```
+export KAFKA_BOOTSTRAP=<host:port> KAFKA_USER=<user> KAFKA_PASSWORD=<client password> TOPIC_PREFIX=hazardmesh_
+pip install -r requirements-dev.txt
+tools/kafka-check.sh create && tools/kafka-check.sh topics     # creates every topic in pipeline/topics.yaml
+(cd services/engine  && pip install -r requirements.txt && python -m hazardmesh_engine) &
+(cd services/advisor && pip install -r requirements.txt && python -m hazardmesh_advisor) &
+tools/bundle_gateway.sh /tmp/gateway.tgz                       # builds web/ into services/gateway/static
+(cd services/gateway && pip install -r requirements.txt && GATEWAY_STATIC_DIR=static PORT=8080 python -m hazardmesh_gateway) &
+(cd services/sim     && python -m hazardmesh_sim --vans 30)
+```
+Open `http://localhost:8080/`. Run only one engine per consumer group (`<prefix>engine`).
+For a plain local Kafka without SASL set `KAFKA_SECURITY_PROTOCOL=PLAINTEXT`.
+
+### C. On Condense
+The full click path is in [docs/CONDENSE.md](docs/CONDENSE.md). In short, for each of sim, engine,
+advisor and gateway:
+1. Create topics once with `tools/kafka-check.sh create` (all names start with `hazardmesh_`).
+2. Applications > Create Application (Python). Upload the service folder as a tarball (for the gateway,
+   the output of `tools/bundle_gateway.sh`), unpack it with the Dockerfile at the workspace root, and
+   make the files readable (`chmod -R a+rX .`).
+3. Add the environment variables above (the password as type Password, no default). For the gateway,
+   turn on Expose HTTPs Server first.
+4. Publish Application (sim as Input Connector, engine and advisor as Transform, gateway as Output
+   Connector). Condense builds the image from the Dockerfile.
+5. Deploy with the env values; the node appears on the Pipelines canvas and starts Running.
+6. The gateway's public URL is on its Connector Details > Environment Variables > Ingress Path.
+   Open it with a trailing slash.
+
+Demo inject (optional, off by default): with `GATEWAY_DEMO_INJECT=1` and a `DEMO_TOKEN` on the gateway,
+`GATEWAY_URL=<DEMO_URL> DEMO_TOKEN=<token> python3 tools/demo_inject.py` makes three synthetic demo
+vans report the same pothole, and the cell goes 1/3, 2/3, confirmed on the map. The public page never
+calls this route and holds no token.
+
+## Tests
+No network is needed; Kafka is faked.
+```
+for s in sim engine advisor gateway; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
+python tools/validate_schemas.py samples/good/*.json samples/bad/*.json    # good valid, every bad rejected
+cd web && npm ci && npm run build                                         # tsc --noEmit + vite build
+tools/guard-scan.sh                                                       # no secrets, keys or IP literals
+tools/guard-scan.sh phrases README.md docs                                # wording guardrails
+```
+Recorded results: [docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md),
+[docs/S4-CHECK.md](docs/S4-CHECK.md).
+
+## What is simulated
+- **Simulated**: the vans, their GPS, speed, braking and shock readings, and the potholes. These are
+  synthetic vans on real OpenStreetMap roads in Bengaluru. The van display in the dashboard shows what
+  an in-van screen would show; there is no real van and no driver app.
+- **Real**: the streaming pipeline. Every stage runs as a deployed app on Condense, on the event's Kafka
+  cluster, and the dashboard reads the live stream.
+- No personal data: records carry a vehicle ID only, never a driver ID or name (data minimisation in the
+  spirit of the DPDP Act 2023).
+
+## Limits
+- Accuracy is measured only against the simulator's own ground truth, not real roads. Recall depends on
+  traffic: a pothole that fewer than 3 distinct vans cross within 15 minutes is never confirmed.
+- The false alarm rate grows with the rate of random shocks (kerbs, speed bumps); see
+  [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md). The thresholds are settings, not tuned on real data.
+- One fixed Bengaluru box; a fixed 60-minute TTL (no decay or repair flow).
+- One replica per service; state lives in memory and in the compacted `hazard-state` topic.
+- No durable database sink yet (the compacted topic is the store).
+- Advisory only: HazardMesh never controls a vehicle. A human reviews every road-desk item;
+  emergencies go to 112, a control room and the AIS-140 emergency button, never to this tool.
+- No driver scoring: hazards belong to road cells, not to people.
 
 ## Licence
-Code: MIT (see `LICENSE`). Map data: (c) OpenStreetMap contributors, ODbL 1.0.
+Code: MIT, see [LICENSE](LICENSE). Map data (c) OpenStreetMap contributors, ODbL 1.0
+(`data/osm-segments-blr.csv` is a derived database under the same licence). Basemap tiles from
+OpenFreeMap. Third-party licences: [docs/LICENCES.md](docs/LICENCES.md).
+HazardMesh is an independent hackathon entry; it is not endorsed by Zeliot, Condense or Bosch.

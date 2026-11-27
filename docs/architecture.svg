@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="t d">
+  <title id="t">HazardMesh architecture on Condense</title>
+  <desc id="d">Simulator writes raw-telemetry. The engine validates (bad records to the DLQ), dedupes, applies a watermark, groups shocks into H3 cells in a 15-minute window, confirms a hazard at 3 distinct vans and expires it after a TTL. It writes hazards, hazard-state, hazards-ui, roaddesk-queue, positions and health. The advisor joins positions with confirmed hazards and writes advisories. The gateway, exposed over HTTPS by Condense, turns the topics into one SSE stream and serves the dashboard to the browser.</desc>
+  <defs>
+    <style>
+      /* colours: repo/web/src/tokens.css (hazardmesh brand lock), light then dark */
+      .bg { fill: #F6F8FA; }
+      .surface { fill: #FFFFFF; stroke: #7F8C9B; stroke-width: 1.5; }
+      .app { fill: #FFFFFF; stroke: #006699; stroke-width: 2; }
+      .frame { fill: none; stroke: #006699; stroke-width: 1.5; stroke-dasharray: 8 6; }
+      .planned { fill: none; stroke: #7F8C9B; stroke-width: 1.5; stroke-dasharray: 6 5; }
+      .pill { fill: #DCEBF5; stroke: #006699; stroke-width: 1; }
+      .pill-dlq { fill: #FFFFFF; stroke: #D02A36; stroke-width: 1.5; }
+      .pill-state { fill: #DCEBF5; stroke: #4C0099; stroke-width: 2; }
+      .edge { stroke: #4F5B68; stroke-width: 1.5; fill: none; }
+      .edge-dlq { stroke: #D02A36; stroke-width: 1.5; fill: none; }
+      .edge-out { stroke: #0B7A6A; stroke-width: 2; fill: none; }
+      .arrow { fill: #4F5B68; }
+      .arrow-dlq { fill: #D02A36; }
+      .arrow-out { fill: #0B7A6A; }
+      text { font-family: Geist, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #12171D; }
+      .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1 { font-size: 22px; font-weight: 700; }
+      .h2 { font-size: 15px; font-weight: 700; }
+      .sm { font-size: 12.5px; }
+      .xs { font-size: 11.5px; }
+      .muted { fill: #4F5B68; }
+      .acc { fill: #006699; }
+      .err { fill: #D02A36; }
+      .hl { fill: #4C0099; }
+      .ok { fill: #0B7A6A; }
+      @media (prefers-color-scheme: dark) {
+        .bg { fill: #0E1217; }
+        .surface, .app { fill: #171D25; }
+        .surface { stroke: #56626F; }
+        .app { stroke: #3FA3D6; }
+        .frame { stroke: #3FA3D6; }
+        .planned { stroke: #56626F; }
+        .pill { fill: #12283A; stroke: #3FA3D6; }
+        .pill-dlq { fill: #171D25; stroke: #FF7A7E; }
+        .pill-state { fill: #12283A; stroke: #B79CF0; }
+        .edge { stroke: #B0BAC6; }
+        .edge-dlq { stroke: #FF7A7E; }
+        .edge-out { stroke: #4FE0B5; }
+        .arrow { fill: #B0BAC6; }
+        .arrow-dlq { fill: #FF7A7E; }
+        .arrow-out { fill: #4FE0B5; }
+        text { fill: #EEF2F6; }
+        .muted { fill: #B0BAC6; }
+        .acc { fill: #3FA3D6; }
+        .err { fill: #FF7A7E; }
+        .hl { fill: #B79CF0; }
+        .ok { fill: #4FE0B5; }
+      }
+    </style>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="arrow-dlq" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="arrow-out" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1280" height="720" rx="12"/>
+
+  <text class="h1" x="32" y="40">HazardMesh on Condense</text>
+  <text class="sm muted" x="32" y="62">Synthetic vans on real OpenStreetMap roads (Bengaluru) to a live dashboard. Advisory only: a human decides.</text>
+
+  <!-- Condense workspace frame -->
+  <rect class="frame" x="20" y="80" width="1010" height="560" rx="14"/>
+  <text class="h2 acc" x="36" y="104">Condense workspace "HazardMesh"</text>
+  <text class="xs muted" x="36" y="122">managed Kafka cluster, ACL prefix hazardmesh_ on every topic and consumer group</text>
+
+  <!-- 1 simulator -->
+  <rect class="app" x="40" y="140" width="180" height="112" rx="10"/>
+  <text class="h2" x="54" y="164">hazardmesh-sim</text>
+  <text class="xs acc" x="54" y="182">Input Connector (custom app)</text>
+  <text class="xs" x="54" y="202">30 synthetic vans, 1 Hz</text>
+  <text class="xs" x="54" y="219">GPS, speed, brake, z-shock</text>
+  <text class="xs" x="54" y="236">3 seeded potholes, noise</text>
+
+  <line class="edge" x1="130" y1="252" x2="130" y2="290" marker-end="url(#a)"/>
+  <rect class="pill" x="40" y="294" width="180" height="30" rx="15"/>
+  <text class="sm mono" x="130" y="314" text-anchor="middle">raw-telemetry</text>
+  <line class="edge" x1="130" y1="324" x2="130" y2="350" marker-end="url(#a)"/>
+  <rect class="pill" x="40" y="354" width="180" height="30" rx="15"/>
+  <text class="sm mono" x="130" y="374" text-anchor="middle">truth (scoring only)</text>
+
+  <!-- raw-telemetry to engine -->
+  <path class="edge" d="M220,309 L250,309" marker-end="url(#a)"/>
+
+  <!-- 2 engine -->
+  <rect class="app" x="254" y="140" width="236" height="330" rx="10"/>
+  <text class="h2" x="268" y="164">hazardmesh-engine</text>
+  <text class="xs acc" x="268" y="182">Transform (custom app)</text>
+  <text class="sm" x="268" y="210">1  validate schema, box, speed</text>
+  <text class="xs err" x="286" y="226">bad record → DLQ with reason</text>
+  <text class="sm" x="268" y="250">2  dedupe by event_id</text>
+  <text class="sm" x="268" y="274">3  watermark, 30 s lateness</text>
+  <text class="xs err" x="286" y="290">later → DLQ reason=late</text>
+  <text class="sm" x="268" y="314">4  H3 res-10 cell + OSM street</text>
+  <text class="sm" x="268" y="338">5  sliding 15-min window</text>
+  <text class="sm" x="268" y="362">6  3 distinct vans → confirmed</text>
+  <text class="sm" x="268" y="386">7  TTL 60 min → expired</text>
+  <text class="sm" x="268" y="410">8  route: all → hazards-ui,</text>
+  <text class="sm" x="286" y="427">severity ≥ 2 → road desk</text>
+  <text class="xs hl" x="268" y="455">restart: restore from hazard-state</text>
+
+  <!-- 3 topics column -->
+  <g>
+    <rect class="pill-dlq" x="530" y="140" width="190" height="30" rx="15"/>
+    <text class="sm mono err" x="625" y="160" text-anchor="middle">dlq</text>
+    <rect class="pill" x="530" y="184" width="190" height="30" rx="15"/>
+    <text class="sm mono" x="625" y="204" text-anchor="middle">hazards</text>
+    <rect class="pill-state" x="530" y="228" width="190" height="30" rx="15"/>
+    <text class="xs mono" x="625" y="247" text-anchor="middle">hazard-state (compacted)</text>
+    <rect class="pill" x="530" y="272" width="190" height="30" rx="15"/>
+    <text class="sm mono" x="625" y="292" text-anchor="middle">hazards-ui</text>
+    <rect class="pill" x="530" y="316" width="190" height="30" rx="15"/>
+    <text class="sm mono" x="625" y="336" text-anchor="middle">roaddesk-queue</text>
+    <rect class="pill" x="530" y="360" width="190" height="30" rx="15"/>
+    <text class="sm mono" x="625" y="380" text-anchor="middle">positions</text>
+    <rect class="pill" x="530" y="404" width="190" height="30" rx="15"/>
+    <text class="sm mono" x="625" y="424" text-anchor="middle">health</text>
+    <text class="xs muted" x="625" y="456" text-anchor="middle">Kafka topics, JSON Schema each</text>
+  </g>
+
+  <!-- engine to topics -->
+  <path class="edge-dlq" d="M490,218 C510,218 505,155 526,155" marker-end="url(#ad)"/>
+  <path class="edge" d="M490,199 L526,199" marker-end="url(#a)"/>
+  <path class="edge" d="M490,243 L526,243" marker-end="url(#a)"/>
+  <path class="edge" d="M490,287 L526,287" marker-end="url(#a)"/>
+  <path class="edge" d="M490,331 L526,331" marker-end="url(#a)"/>
+  <path class="edge" d="M490,375 L526,375" marker-end="url(#a)"/>
+  <path class="edge" d="M490,419 L526,419" marker-end="url(#a)"/>
+
+  <!-- topics bus to advisor and gateway -->
+  <path class="edge" d="M720,243 L742,243"/>
+  <path class="edge" d="M720,287 L742,287"/>
+  <path class="edge" d="M720,331 L742,331"/>
+  <path class="edge" d="M720,375 L742,375"/>
+  <path class="edge" d="M720,419 L742,419"/>
+  <path class="edge" d="M720,155 L742,155"/>
+  <line class="edge" x1="742" y1="155" x2="742" y2="520"/>
+  <path class="edge" d="M742,200 L766,200" marker-end="url(#a)"/>
+  <path class="edge" d="M742,520 L766,520" marker-end="url(#a)"/>
+
+  <!-- 4 advisor -->
+  <rect class="app" x="770" y="140" width="240" height="122" rx="10"/>
+  <text class="h2" x="784" y="164">hazardmesh-advisor</text>
+  <text class="xs acc" x="784" y="182">Transform (custom app)</text>
+  <text class="xs" x="784" y="202">reads positions + confirmed cells</text>
+  <text class="xs" x="784" y="219">van heading to a cell within 500 m</text>
+  <text class="xs" x="784" y="236">"Hazard ahead 300 m, slow down"</text>
+  <text class="xs muted" x="784" y="253">one per van and cell, 5-min repeat</text>
+
+  <line class="edge" x1="890" y1="262" x2="890" y2="290" marker-end="url(#a)"/>
+  <rect class="pill" x="795" y="294" width="190" height="30" rx="15"/>
+  <text class="sm mono" x="890" y="314" text-anchor="middle">advisories</text>
+  <line class="edge" x1="890" y1="324" x2="890" y2="440" marker-end="url(#a)"/>
+
+  <!-- 5 gateway -->
+  <rect class="app" x="770" y="444" width="240" height="140" rx="10"/>
+  <text class="h2" x="784" y="468">hazardmesh-gateway</text>
+  <text class="xs acc" x="784" y="486">Output Connector, Expose HTTPs</text>
+  <text class="xs" x="784" y="506">all topics → one SSE stream</text>
+  <text class="xs" x="784" y="523">serves the dashboard, /health</text>
+  <text class="xs" x="784" y="540">snapshot on connect, then live</text>
+  <text class="xs" x="784" y="557">accuracy vs truth topic</text>
+  <text class="xs muted" x="784" y="574">public HTTPS path, no login</text>
+
+  <!-- planned Library connectors -->
+  <rect class="planned" x="40" y="500" width="450" height="84" rx="10"/>
+  <text class="h2 muted" x="56" y="526">Library connectors (planned)</text>
+  <text class="xs muted" x="56" y="546">space for prebuilt Condense Library nodes</text>
+  <text class="xs muted" x="56" y="564">not part of the running pipeline yet</text>
+
+  <!-- legend -->
+  <rect class="app" x="40" y="602" width="22" height="16" rx="4"/>
+  <text class="xs" x="70" y="615">custom app deployed on Condense</text>
+  <rect class="pill" x="270" y="602" width="34" height="16" rx="8"/>
+  <text class="xs" x="312" y="615">Kafka topic (prefix hazardmesh_)</text>
+  <rect class="pill-state" x="520" y="602" width="34" height="16" rx="8"/>
+  <text class="xs" x="562" y="615">compacted state</text>
+  <rect class="pill-dlq" x="690" y="602" width="34" height="16" rx="8"/>
+  <text class="xs" x="732" y="615">dead letters</text>
+  <rect class="planned" x="850" y="602" width="22" height="16" rx="4"/>
+  <text class="xs" x="880" y="615">planned</text>
+
+  <!-- browser -->
+  <path class="edge-out" d="M1010,514 L1056,514" marker-end="url(#ao)"/>
+  <text class="xs ok" x="1033" y="504" text-anchor="middle">HTTPS</text>
+  <text class="xs ok" x="1033" y="532" text-anchor="middle">+ SSE</text>
+  <rect class="surface" x="1060" y="420" width="200" height="188" rx="10"/>
+  <text class="h2" x="1074" y="444">Browser dashboard</text>
+  <text class="xs" x="1074" y="466">live map: vans, H3 cells</text>
+  <text class="xs" x="1074" y="483">suspect n/3, confirmed, expired</text>
+  <text class="xs" x="1074" y="500">van display preview</text>
+  <text class="xs" x="1074" y="517">latency meter, pipeline health</text>
+  <text class="xs" x="1074" y="534">accuracy vs simulator truth</text>
+  <text class="xs" x="1074" y="551">road desk queue</text>
+  <text class="xs muted" x="1074" y="574">users: fleet safety manager,</text>
+  <text class="xs muted" x="1074" y="591">road desk (human review)</text>
+
+  <text class="xs muted" x="32" y="676">All telemetry is synthetic. Vehicle IDs only, no driver data. Prototype, not a certified product.</text>
+  <text class="xs muted" x="32" y="696">Map data (c) OpenStreetMap contributors, ODbL. Emergencies use 112 and the AIS-140 emergency button, never this tool.</text>
+</svg>

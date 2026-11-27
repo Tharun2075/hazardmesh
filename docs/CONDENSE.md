@@ -1,0 +1,105 @@
+# How HazardMesh uses Condense
+
+Every stage of the HazardMesh pipeline (ingest, validation, processing, join, routing and serving)
+runs as a deployed app in our Condense workspace, on the event's managed Kafka cluster. Only the
+browser is outside. This page lists each Condense feature we used and how. All data is synthetic.
+
+## 1. Custom applications (4 nodes)
+Our workspace Library offered five prebuilt connectors (Scania, Data Simulator, NATS to MongoDB,
+NATS to Apache Kafka, Apache Kafka to NATS) and no prebuilt transform utilities (no Split, Merge,
+Data Utility, Window or SQL stage). So each stage is a custom Python application, built and published
+in Condense:
+
+| App | Published as | Job | Resources |
+|---|---|---|---|
+| `hazardmesh-sim` | Input Connector | 30 synthetic vans at 1 Hz on OpenStreetMap roads, 3 seeded potholes | 200 m CPU, 512 MiB |
+| `hazardmesh-engine` | Transform | validate + DLQ, dedupe, watermark, H3 window, 3-van confirm, TTL, routing | 200 m CPU, 512 MiB |
+| `hazardmesh-advisor` | Transform | positions x confirmed cells -> advisories | 100 m CPU, 256 MiB |
+| `hazardmesh-gateway` | Output Connector + Expose HTTPs Server | Kafka -> one SSE stream, serves the dashboard | 200 m CPU, 512 MiB |
+
+How an app gets onto Condense (same for all four):
+1. **Applications > Create Application**, language Python. This opens the in-browser IDE (code-server).
+2. The service folder is uploaded as a tarball and unpacked so the `Dockerfile` sits at the workspace
+   root (Condense refuses to publish without one). Files are made readable for the non-root user in the
+   image (`chmod -R a+rX .`).
+3. **Add Variables** defines the app's environment: `KAFKA_BOOTSTRAP`, `KAFKA_USER` (String),
+   `KAFKA_PASSWORD` (type **Password**, no default), `TOPIC_PREFIX`, plus the service's own settings.
+   Values are filled in per deployment; the password stays masked in the console.
+4. **Publish Application** with a version (`1.0.0`, `1.1.0`, ...). Condense builds the Docker image from
+   the Dockerfile (BuildKit, about a minute) and shows the build log; the app's README becomes its
+   documentation page.
+5. **Deploy**: title, env values, replicas, CPU and RAM. The node appears on the Pipelines canvas.
+6. **New code without a new URL**: Edit Application > upload > Publish Application > Update Existing
+   with a new version, then on the node's Environment Variables tab pick the new version and save.
+   The pod restarts in under a minute and the gateway's public path stays the same.
+
+## 2. Pipeline canvas
+The workspace canvas shows the four nodes, each Running, wired sim -> engine -> advisor -> gateway.
+Each edge is labelled with the Kafka topics that carry the data between the nodes (the apps read their
+topic names from the environment; the canvas edges document the flow).
+
+## 3. Kafka topics and the ACL prefix
+The event cluster gives each team rights only on resources that start with the team prefix. All our
+topics and consumer groups start with `hazardmesh_` (set once in `TOPIC_PREFIX`). Every topic, its key,
+schema, producer and config is in `pipeline/topics.yaml`, and `tools/kafka-check.sh create` makes them.
+
+| Topic | Key | Role |
+|---|---|---|
+| `raw-telemetry` | vehicle_id | sim output, 1 record per van per second |
+| `truth` | hazard_id | seeded potholes, used only for accuracy scoring |
+| `dlq` | event_id | dead letters with a reason |
+| `positions` | vehicle_id | clean, deduped van positions with their H3 cell |
+| `hazards` | cell_id | every hazard state change |
+| `hazard-state` | cell_id | **compacted**: latest state per cell |
+| `hazards-ui` | cell_id | all hazards for the dashboard and the advisor |
+| `roaddesk-queue` | cell_id | severity 2 and 3 only, for the road desk |
+| `advisories` | vehicle_id | warnings for vans heading towards a confirmed cell |
+| `health` | stage | about 1 record per second per stage: msg/s per topic, DLQ and dedupe counters |
+
+Topics have 3 partitions. `norm-telemetry` and `clean-telemetry` are also defined; they were meant
+for prebuilt utility stages, which our Library did not offer, so the engine does that work itself.
+Every Kafka client uses retries and reconnect backoff, as the event rules ask.
+
+## 4. Dead-letter topic (DLQ)
+The engine checks each raw record against `schemas/raw.json`, the Bengaluru box and a 0 to 150 km/h
+speed range. A bad record never stops the stream: it goes to `hazardmesh_dlq` with a reason
+(`bad_json`, `bad_type`, `missing_field`, `out_of_box`, `bad_speed`, `late`, `future_ts`). The engine's
+health record carries a rolling 15-minute DLQ count by reason, and the dashboard shows it as
+"DLQ n / 15 min".
+
+## 5. Compacted state topic
+`hazardmesh_hazard-state` has `cleanup.policy=compact`, keyed by H3 cell. It holds the latest state of
+every cell (suspect, confirmed, expired) and a tombstone when an expired cell is purged.
+- When the engine restarts or is redeployed, it rebuilds its cells from this topic, so no hazard is
+  counted twice.
+- The advisor and the gateway read it from the start, so a page reload shows the same hazards at once.
+
+## 6. Expose HTTPs Server (the public dashboard)
+The gateway is published with **Expose HTTPs Server** on. This adds the locked env `portNumber`; we set
+it to 8080, the port the FastAPI app listens on. Condense then gives the deployment a public HTTPS path
+of the form `https://app.condense.io/<deployment-id>/`, shown on the node's Connector Details >
+Environment Variables > Ingress Path. The proxy strips the path prefix, so the app serves at `/`; the
+dashboard uses only relative URLs, so it works under any prefix.
+- Judges open the dashboard with no login (`<DEMO_URL>`).
+- One URL carries the page, the Server-Sent Events stream (`/events`, live, not buffered) and `/health`.
+- The read routes are public by design (synthetic data only). Abuse limits: `SSE_MAX_CLIENTS`, bounded
+  per-client queues, `ALLOWED_ORIGINS`. The only write route, `/demo/inject`, is off by default and
+  needs a token.
+
+## 7. Observability, logs and env management
+- **Connector Details > Observability**: CPU, RAM, network and replicas per node.
+- **Logs** (Preview Logs): each service logs a count line (records in, shocks, hazards, DLQ, dedupe,
+  advisories) so the live state of each stage can be read in the console.
+- **Environment Variables** tab: read-only view of a deployment's settings with the password masked;
+  Edit changes values or the version and redeploys.
+
+## 8. Within the event's limits
+- 4 deployed apps out of the 10 allowed per workspace.
+- One replica each; small CPU and RAM requests.
+- No load tests; 30 vans at 1 Hz.
+- No personal or confidential data on the shared cluster: vehicle IDs only, all synthetic.
+- No credentials in the repository; they live only in the masked Condense env panel.
+
+## Planned
+- Library connectors (for example the Data Simulator as background traffic, or a NATS to MongoDB path
+  as a durable road-desk store) are planned and not part of the current pipeline.
