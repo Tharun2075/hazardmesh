@@ -144,6 +144,26 @@ def test_topic_health_from_engine_when_fresh_else_gateway_and_never_invented():
     assert h["stages_running"] == 1
 
 
+def test_dlq_window_from_engine_and_gateway_fallback():
+    clock = Clock()
+    s = State(Config(), clock=clock)
+    s.ingest("hazardmesh_health", b"hazardmesh-engine", j(dict(
+        engine_health(), dlq_window_count=2, dlq_window_by_reason={"late": 2}, dedupe_window_count=1, window_s=900)))
+    h = s.topic_health()
+    assert (h["dlq_count"], h["dlq_window_count"], h["dlq_window_by_reason"]) == (19, 2, {"late": 2})
+    assert h["dedupe_window_count"] == 1 and h["window_s"] == 900
+    s2 = State(Config(), clock=clock)
+    s2.ingest("hazardmesh_health", b"hazardmesh-engine", j(engine_health()))   # older engine: unknown
+    assert s2.topic_health()["dlq_window_count"] is None
+    clock.t += 20
+    now = int(clock.t * 1000)
+    s.ingest("hazardmesh_dlq", b"e", j({"reason": "late", "dlq_ts_ms": now - 3_600_000}))   # replayed, old
+    s.ingest("hazardmesh_dlq", b"e", j({"reason": "bad_type", "dlq_ts_ms": now - 1000}))
+    h = s.topic_health()
+    assert h["source"] == "gateway" and h["dlq_count"] == 2 and h["dlq_window_count"] == 1
+    assert h["dlq_window_by_reason"] == {"bad_type": 1} and h["window_s"] == 900
+
+
 def test_accuracy_vs_truth():
     s = State(Config(), clock=Clock())
     assert s.accuracy() is None
@@ -301,11 +321,11 @@ async def _add(bc):
     return bc.add()
 
 
-TOKEN = {"X-Demo-Token": "s3cret-demo"}
+TOKEN = {"X-Demo-Token": "test-token-not-secret"}  # guard-scan: allow (fake test token / header read, not a secret)
 
 
 def make_inject(**kw):
-    return make(inject_enabled=True, demo_token="s3cret-demo", **kw)
+    return make(inject_enabled=True, demo_token="test-token-not-secret", **kw)  # guard-scan: allow (fake test token / header read, not a secret)
 
 
 def wait_sent(sent, n):
@@ -341,10 +361,10 @@ def test_demo_inject_token_wrong_missing_or_unset():
     with TestClient(app) as c:
         assert c.post("/demo/inject", json={"scenario": "pothole"}).status_code == 401
         assert c.post("/demo/inject", json={"scenario": "pothole"}, headers={"X-Demo-Token": "nope"}).status_code == 401
-    app, feed, sent = make(inject_enabled=True, demo_token="")      # on but no DEMO_TOKEN: refused
+    app, feed, sent = make(inject_enabled=True, demo_token="")      # on but no DEMO_TOKEN: refused  # guard-scan: allow (fake test token / header read, not a secret)
     with TestClient(app) as c:
         assert c.post("/demo/inject", json={"scenario": "pothole"}, headers={"X-Demo-Token": ""}).status_code == 503
-    app = create_app(Config(), Settings(health_s=3600, inject_enabled=True, demo_token="s3cret-demo"),
+    app = create_app(Config(), Settings(health_s=3600, inject_enabled=True, demo_token="test-token-not-secret"),  # guard-scan: allow (fake test token / header read, not a secret)
                      feed=FakeFeed(), producer=None)
     with TestClient(app) as c:
         assert c.post("/demo/inject", json={"scenario": "pothole"}, headers=TOKEN).status_code == 503

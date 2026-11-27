@@ -82,3 +82,17 @@ data is synthetic vans on OSM roads (no personal data). Abuse limits: `SSE_MAX_C
 8. DONE (web/, 27 Nov): the page no longer calls inject at all (tools/demo_inject.py does). Was: UI `web-draft/src/source.ts` built the inject URL with `new URL('/demo/inject', url)`: that drops a path prefix
    and sends no `X-Demo-Token`. The UI owner must follow the updated CONTRACT.md line (relative URL, token asked at click).
    The SSE URL itself is fine if `VITE_SSE_URL` is the full prefixed URL.
+
+## S5 polish (27 Nov 2026)
+- DLQ chip showed `DLQ 4261 · late`: a one-off replay at engine start (restored state newer than the consumer's first
+  records). Engine now: catch-up mode on cold start (watermark from the backlog itself, 10 min lateness until live,
+  no double count of restored hits) and rolling 15 min counters (`dlq_window_count`, `dlq_window_by_reason`,
+  `dedupe_window_count`, `window_s`) beside the lifetime totals; gateway passes them through (fallback: own window by
+  `dlq_ts_ms`); chip shows `DLQ n / 15 min`, lifetime and per-reason in the tooltip.
+- Map: 1/3 suspects drawn as small faint dots without labels; 2/3 and confirmed unchanged; labels placed in screen space
+  (same text nearby merges into `2 x CONFIRMED 3/3`, else next free slot, kept inside the map edge).
+- MapLibre zoom / compass / attribution use the theme tokens (dark mode no longer white).
+- Local live run: gateway + new engine code on real `hazardmesh_raw-telemetry` (group `hazardmesh_s5check_engine`, the
+  local engine wrote nothing to Kafka; its health went straight into the local gateway). ~5000 records, DLQ 0.
+  Shots: `docs/shots/live-*.png` (new), `docs/shots/s5-before-desktop-1440-dark.png` (before).
+- Licences: `docs/LICENCES.md`.

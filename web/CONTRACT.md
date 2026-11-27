@@ -102,6 +102,10 @@ The UI also measures this for every `van_position` and `hazard_cell`.
 | dlq_count | int \| null | total records in `hazardmesh_dlq` since start (engine counter; null = unknown) |
 | dlq_last_reason | string | `late` \| `out_of_box` \| `bad_speed` \| `missing_field` \| `bad_type` \| `bad_json` \| `future_ts` \| `""` |
 | dedupe_count | int \| null | duplicates dropped by event_id (null = engine health not available) |
+| dlq_window_count | int \| null | DLQ records in the last `window_s` seconds (wall clock); null = unknown |
+| dlq_window_by_reason | `{reason: int}` \| null | `dlq_window_count` by reason (zero reasons left out) |
+| dedupe_window_count | int \| null | duplicates dropped in the last `window_s` seconds (null = engine health not available) |
+| window_s | int \| null | length of the rolling window, default 900 (15 min) |
 | stages_running | int | stages with a sign of life in the last 15 s (see `stages`) |
 | stages_total | int | stages the gateway watches |
 | all_stages_on_condense | bool \| null | true when every stage runs on Condense; null = unknown (Kafka cannot tell where a stage runs, the gateway never guesses) |

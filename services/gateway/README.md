@@ -46,6 +46,6 @@ curl -N localhost:8080/events
   and all data is synthetic vans on OSM roads (no personal data). Limits: `SSE_MAX_CLIENTS`, and a bounded
   per-client queue (a client that falls behind is disconnected; the browser reconnects and gets a fresh snapshot).
 - `POST /demo/inject` is off by default (404, not in OpenAPI). On: header `X-Demo-Token` must equal `DEMO_TOKEN`
-  (constant-time compare; empty token = refused, 503). Body `{"scenario":"pothole"}` or `{"records":[...]}`:
+  (constant-time compare; empty token = refused, 503). Body `{"scenario":"pothole"}` or `{"records":[...]}`:  <!-- guard-scan: allow -->
   1..50 records, each valid `schemas/raw.json` (copy bundled as `raw.schema.json`, a test keeps them equal),
   `vehicle_id` only VAN-901..903 (else 422); about 1 call per second (429).

@@ -20,6 +20,8 @@ type RGBA = [number, number, number, number];
 interface ThemePalette {
   warnFill: RGBA;
   warnLine: RGBA;
+  quietFill: RGBA;
+  quietLine: RGBA;
   errorFill: RGBA;
   highlightLine: RGBA;
   mutedFill: RGBA;
@@ -97,9 +99,9 @@ function parseCssColor(raw: string): RGBA | null {
     .split(/[\s,]+/)
     .filter(Boolean);
 
-  let alphaToken: string | undefined = slashAlpha?.trim();
+  let alphaToken: string | undefined = slashAlpha?.trim();  // guard-scan: allow (colour alpha, not a secret)
   if (channels.length === 4 && alphaToken === undefined) {
-    alphaToken = channels.pop();
+    alphaToken = channels.pop();  // guard-scan: allow (colour alpha, not a secret)
   }
   if (channels.length !== 3) return null;
 
@@ -182,6 +184,8 @@ function readPalette(): ThemePalette {
   return {
     warnFill: tokenRGBA('--dark-warn', 110),
     warnLine: tokenRGBA('--dark-warn', 255),
+    quietFill: tokenRGBA('--dark-warn', 45),
+    quietLine: tokenRGBA('--dark-warn', 150),
     errorFill: tokenRGBA('--error', 140),
     highlightLine: tokenRGBA('--highlight', 255),
     mutedFill: tokenRGBA('--muted', 40),
@@ -239,6 +243,74 @@ function hazardLabelText(cell: HazardCell): string {
     return `SUSPECT ${Math.min(cell.vans_confirming, cell.vans_required)}/${cell.vans_required}`;
   }
   return 'EXPIRED';
+}
+
+/** A 1/n suspect (one van, one shock) is weak evidence: drawn small and faint, never labelled. */
+function isQuiet(cell: HazardCell): boolean {
+  return cell.state === 'suspect' && cell.vans_confirming < 2;
+}
+
+interface PlacedLabel {
+  cell: HazardCell;
+  text: string;
+  count: number;
+  offset: [number, number];
+}
+
+const LABEL_CHAR_PX = 7.4; // Geist Mono 12 px advance
+const LABEL_H_PX = 18;
+const LABEL_GAP_PX = 3;
+const LABEL_OFFSETS: ReadonlyArray<[number, number]> = [
+  [0, -28], [0, 28], [0, -50], [0, 50], [0, -72], [0, 72],
+];
+
+/** Greedy screen-space placement: confirmed first, then by severity. A label that lands on a label with the same
+ * text merges into it ("2 x CONFIRMED 3/3"); otherwise it moves to the next free slot above or below its cell,
+ * and a suspect label with no free slot is dropped (the ring still shows it). */
+function placeLabels(
+  cells: HazardCell[],
+  project: (lon: number, lat: number) => [number, number],
+  viewWidth: number,
+): PlacedLabel[] {
+  const order = [...cells].sort(
+    (a, b) => Number(b.state === 'confirmed') - Number(a.state === 'confirmed') || b.severity - a.severity,
+  );
+  const placed: { label: PlacedLabel; box: [number, number, number, number]; anchor: [number, number] }[] = [];
+  const overlaps = (a: [number, number, number, number], b: [number, number, number, number]) =>
+    a[0] < b[2] + LABEL_GAP_PX && b[0] < a[2] + LABEL_GAP_PX && a[1] < b[3] + LABEL_GAP_PX && b[1] < a[3] + LABEL_GAP_PX;
+  for (const cell of order) {
+    const text = hazardLabelText(cell);
+    const [x, y] = project(cell.lon, cell.lat);
+    const same = placed.find(
+      (p) => p.label.text === text && Math.hypot(p.anchor[0] - x, p.anchor[1] - y) < LABEL_H_PX * 2.5,
+    );
+    if (same) {
+      same.label.count += 1;
+      continue;
+    }
+    const w = (text.length + 4) * LABEL_CHAR_PX + 8;
+    let done = false;
+    // keep the label inside the map: shift it sideways at the left/right edge
+    const edge = 4 + w / 2;
+    const dx = viewWidth > 2 * edge ? Math.min(Math.max(x, edge), viewWidth - edge) - x : 0;
+    for (const base of LABEL_OFFSETS) {
+      const off: [number, number] = [base[0] + dx, base[1]];
+      const cx = x + off[0];
+      const cy = y + off[1];
+      const box: [number, number, number, number] = [cx - w / 2, cy - LABEL_H_PX / 2, cx + w / 2, cy + LABEL_H_PX / 2];
+      if (!placed.some((p) => overlaps(p.box, box))) {
+        placed.push({ label: { cell, text, count: 1, offset: [off[0], off[1]] }, box, anchor: [x, y] });
+        done = true;
+        break;
+      }
+    }
+    if (!done && cell.state === 'confirmed') {
+      const off: [number, number] = [dx, (LABEL_OFFSETS[0] as [number, number])[1]];
+      const box: [number, number, number, number] = [x + dx - w / 2, y + off[1] - 9, x + dx + w / 2, y + off[1] + 9];
+      placed.push({ label: { cell, text, count: 1, offset: [off[0], off[1]] }, box, anchor: [x, y] });
+    }
+  }
+  return placed.map((p) => p.label);
 }
 
 function hasWebGLSupport(): boolean {
@@ -343,6 +415,7 @@ export function createMap(
   let selectedVanId: string | null = null;
   let palette: ThemePalette = readPalette();
   let themeRevision = 0;
+  let labelRevision = 0; // label placement depends on zoom: recompute offsets after each rebuild
   let zoomScale = computeVanZoomScale(initialZoom);
   let rafId: number | null = null;
 
@@ -366,17 +439,19 @@ export function createMap(
       lineWidthMinPixels: 1,
       getFillColor: (d: HazardCell) => {
         if (d.state === 'confirmed') return activePalette.errorFill;
+        if (isQuiet(d)) return activePalette.quietFill;
         if (d.state === 'suspect') return activePalette.warnFill;
         return activePalette.mutedFill;
       },
       getLineColor: (d: HazardCell) => {
         if (d.state === 'confirmed') return activePalette.highlightLine;
+        if (isQuiet(d)) return activePalette.quietLine;
         if (d.state === 'suspect') return activePalette.warnLine;
         return activePalette.mutedLine;
       },
       getLineWidth: (d: HazardCell) => {
         if (d.state === 'confirmed') return 3;
-        if (d.state === 'suspect') return 2;
+        if (d.state === 'suspect') return isQuiet(d) ? 1 : 2;
         return 1;
       },
       pickable: true,
@@ -388,9 +463,29 @@ export function createMap(
 
     // Integrator: a res-10 hex is only a few pixels at city zoom, so each cell also gets a marker
     // that never shrinks below 14 px. State is shown by fill + outline weight + the text label.
+    // 1/n suspects (one van) get a small faint dot instead, so dozens of single shocks never hide the map.
+    const quietHazards = hazards.filter(isQuiet);
+    const loudHazards = hazards.filter((d) => !isQuiet(d));
+    const quietMarkerLayer = new ScatterplotLayer<HazardCell>({
+      id: 'hazard-markers-quiet',
+      data: quietHazards,
+      getPosition: (d: HazardCell) => [d.lon, d.lat],
+      radiusUnits: 'meters',
+      getRadius: 30,
+      radiusMinPixels: 4,
+      radiusMaxPixels: 10,
+      stroked: true,
+      filled: true,
+      lineWidthUnits: 'pixels',
+      getFillColor: activePalette.quietFill,
+      getLineColor: activePalette.quietLine,
+      getLineWidth: 1,
+      pickable: false,
+      updateTriggers: { getFillColor: [themeRevision], getLineColor: [themeRevision] },
+    });
     const hazardMarkerLayer = new ScatterplotLayer<HazardCell>({
       id: 'hazard-markers',
-      data: hazards,
+      data: loudHazards,
       getPosition: (d: HazardCell) => [d.lon, d.lat],
       radiusUnits: 'meters',
       getRadius: 70,
@@ -410,15 +505,20 @@ export function createMap(
     // Live data has dozens of 1/3 suspects (single shocks); labelling them all hides the map. The ring colour already
     // says "suspect", so label only confirmed cells and, on wide screens, suspects that a second van has hit.
     const wide = container.clientWidth >= NARROW_WIDTH_PX;
-    const labelled = hazards.filter(
-      (d) => d.state === 'confirmed' || (wide && d.state === 'suspect' && d.vans_confirming >= 2),
+    const labelled = placeLabels(
+      hazards.filter((d) => d.state === 'confirmed' || (wide && d.state === 'suspect' && d.vans_confirming >= 2)),
+      (lon, lat) => {
+        const p = map.project([lon, lat]);
+        return [p.x, p.y];
+      },
+      container.clientWidth,
     );
-    const hazardLabelLayer = new TextLayer<HazardCell>({
-      getPixelOffset: [0, -28],
+    const hazardLabelLayer = new TextLayer<PlacedLabel>({
+      getPixelOffset: (d: PlacedLabel) => d.offset,
       id: 'hazard-labels',
       data: labelled,
-      getPosition: (d: HazardCell) => [d.lon, d.lat],
-      getText: (d: HazardCell) => hazardLabelText(d),
+      getPosition: (d: PlacedLabel) => [d.cell.lon, d.cell.lat],
+      getText: (d: PlacedLabel) => (d.count > 1 ? `${d.count} x ${d.text}` : d.text),
       background: true,
       getBackgroundColor: activePalette.surface,
       backgroundPadding: [4, 2],
@@ -434,6 +534,8 @@ export function createMap(
       updateTriggers: {
         getColor: [themeRevision],
         getBackgroundColor: [themeRevision],
+        getPixelOffset: [labelRevision],
+        getText: [labelRevision],
       },
     });
 
@@ -511,6 +613,7 @@ export function createMap(
 
     return [
       hazardHexLayer,
+      quietMarkerLayer,
       hazardMarkerLayer,
       selectedRingLayer,
       vanArrowLayer,
@@ -520,6 +623,7 @@ export function createMap(
   }
 
   function rebuildLayers(): void {
+    labelRevision += 1;
     overlay.setProps({ layers: buildLayers() });
   }
 
@@ -535,9 +639,10 @@ export function createMap(
     const nextScale = computeVanZoomScale(map.getZoom());
     if (Math.abs(nextScale - zoomScale) > 0.01) {
       zoomScale = nextScale;
-      scheduleRebuild();
     }
+    scheduleRebuild(); // label collisions change with zoom
   });
+  map.on('rotate', scheduleRebuild);
 
   scheduleRebuild();
 

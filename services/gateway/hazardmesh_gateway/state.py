@@ -10,7 +10,7 @@ import math
 import os
 import threading
 import time
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -40,6 +40,7 @@ class Config:
     latency_every_ms: int = 1_000
     stage_fresh_ms: int = 15_000         # a stage with no sign of life for this long is "stale"
     health_fresh_ms: int = 10_000        # engine health older than this is not used
+    dlq_window_ms: int = 15 * 60_000     # rolling window of the fallback DLQ counter
     accuracy_match_m: float = 150.0      # ~ H3 res-10 ring 1, as in hazardmesh_engine.score
     accuracy_window_min: int = 15
     # Stages the gateway looks for, and the evidence it uses (see stage_states()).
@@ -101,6 +102,7 @@ class State:
         self.rx = Counter()                                    # records received per full topic name
         self.dlq_count = 0
         self.dlq_last_reason = ""
+        self.dlq_recent: deque = deque(maxlen=20_000)   # (dlq_ts_ms or receive time, reason)
         self.bad = 0
         self._last_latency = 0
         self._rate_mark = (self.clock(), Counter())
@@ -231,7 +233,14 @@ class State:
         self.dlq_count += 1
         r = rec.get("reason")
         self.dlq_last_reason = r if isinstance(r, str) else ""
+        ts = rec.get("dlq_ts_ms")   # when the engine wrote it, so a replay of an old DLQ is not "recent"
+        self.dlq_recent.append((ts if _int(ts) else self.now_ms(), self.dlq_last_reason))
         return []
+
+    def _dlq_window(self, now: int) -> tuple[int, dict]:
+        lo = now - self.cfg.dlq_window_ms
+        by = Counter(r for t, r in self.dlq_recent if t >= lo and r)
+        return sum(1 for t, _ in self.dlq_recent if t >= lo), dict(by)
 
     def _on_truth(self, rec: dict) -> list:
         if rec.get("kind") == "hazard_seeded" and isinstance(rec.get("hazard_id"), str) \
@@ -297,11 +306,20 @@ class State:
                 dlq_count = e.get("dlq_count") if _int(e.get("dlq_count")) else None
                 dlq_last = e.get("dlq_last_reason") if isinstance(e.get("dlq_last_reason"), str) else ""
                 dedupe = e.get("dedupe_count") if _int(e.get("dedupe_count")) else None
+                dlq_win = e.get("dlq_window_count") if _int(e.get("dlq_window_count")) else None
+                by = e.get("dlq_window_by_reason")
+                dlq_win_by = {k: v for k, v in by.items() if _int(v)} if isinstance(by, dict) else None
+                dedupe_win = e.get("dedupe_window_count") if _int(e.get("dedupe_window_count")) else None
+                win_s = e.get("window_s") if _int(e.get("window_s")) else None
             else:
                 dlq_count, dlq_last, dedupe = self.dlq_count, self.dlq_last_reason, None
+                dlq_win, dlq_win_by = self._dlq_window(now)
+                dedupe_win, win_s = None, self.cfg.dlq_window_ms // 1000
             h = {"schema_version": SCHEMA_VERSION, "ts_ms": now,
                  "topics": [{"topic": t, "msg_per_s": r} for t, r in sorted(rates.items())],
                  "dlq_count": dlq_count, "dlq_last_reason": dlq_last, "dedupe_count": dedupe,
+                 "dlq_window_count": dlq_win, "dlq_window_by_reason": dlq_win_by,
+                 "dedupe_window_count": dedupe_win, "window_s": win_s,
                  "stages_running": sum(1 for s in stages if s["state"] == "running"),
                  "stages_total": len(stages),
                  # Kafka cannot tell where a stage runs; the gateway does not guess.

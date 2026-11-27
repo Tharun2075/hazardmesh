@@ -99,6 +99,7 @@ def main(argv=None) -> int:
                     log.warning("restore: skipped one state record (%s)", type(e).__name__)
         log.info("restored %d cells from %s", n, cfg.t("hazard-state"))
     consumer = kafka_io.make_consumer(cfg.t("engine"))
+    engine.start_catchup()   # old committed offsets / slow partitions: no DLQ flood on a cold start
     stop = {"flag": False}
     signal.signal(signal.SIGTERM, lambda *_: stop.update(flag=True))
     signal.signal(signal.SIGINT, lambda *_: stop.update(flag=True))

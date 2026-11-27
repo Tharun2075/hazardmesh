@@ -693,18 +693,40 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
       healthStrip.appendChild(chip);
     }
 
+    // The chip shows the rolling window (default 15 min), so a one-off replay at start-up ages out;
+    // the lifetime totals stay in the tooltip.
     const dlqCount = health.dlq_count ?? null;
-    const dlqBase = dlqCount === null ? 'DLQ unknown' : `DLQ ${dlqCount}`;
-    const dlqText = health.dlq_last_reason ? `${dlqBase} · ${health.dlq_last_reason}` : dlqBase;
+    const dlqWin = health.dlq_window_count ?? null;
+    const winMin = Math.round((health.window_s ?? 900) / 60);
+    const shown = dlqWin ?? dlqCount;
+    let dlqText = shown === null ? 'DLQ unknown' : dlqWin !== null ? `DLQ ${dlqWin} / ${winMin} min` : `DLQ ${dlqCount}`;
+    const byReason = Object.entries(health.dlq_window_by_reason ?? {}).filter(([, n]) => (n ?? 0) > 0);
+    if (dlqWin !== null) {
+      const top = byReason.sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0];
+      if (top) dlqText += ` · ${top[0]}`;
+    } else if (health.dlq_last_reason) {
+      dlqText += ` · ${health.dlq_last_reason}`;
+    }
     const dlqChip = el(
       'span',
-      dlqCount !== null && dlqCount > 0 ? 'hm-chip hm-chip--warn hm-mono' : 'hm-chip hm-mono',
+      shown !== null && shown > 0 ? 'hm-chip hm-chip--warn hm-mono' : 'hm-chip hm-mono',
       dlqText,
     );
+    const dlqTip = [`Dead-letter queue, last ${winMin} min: ${dlqWin ?? 'unknown'}`];
+    for (const [r, n] of byReason) dlqTip.push(`  ${r}: ${n}`);
+    dlqTip.push(`Since start: ${dlqCount ?? 'unknown'}${health.dlq_last_reason ? ` (last reason: ${health.dlq_last_reason})` : ''}`);
+    dlqChip.title = dlqTip.join('\n');
     healthStrip.appendChild(dlqChip);
 
     const dedupe = health.dedupe_count ?? null;
-    healthStrip.appendChild(el('span', 'hm-chip hm-mono', dedupe === null ? 'dedupe unknown' : `dedupe ${dedupe}`));
+    const dedupeWin = health.dedupe_window_count ?? null;
+    const dedupeChip = el(
+      'span',
+      'hm-chip hm-mono',
+      dedupeWin !== null ? `dedupe ${dedupeWin} / ${winMin} min` : dedupe === null ? 'dedupe unknown' : `dedupe ${dedupe}`,
+    );
+    dedupeChip.title = `Duplicates dropped by event_id, last ${winMin} min: ${dedupeWin ?? 'unknown'}\nSince start: ${dedupe ?? 'unknown'}`;
+    healthStrip.appendChild(dedupeChip);
 
     if (connMode === 'mock') return; // mock: no stages line at all
 

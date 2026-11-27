@@ -26,6 +26,12 @@ Env: `KAFKA_BOOTSTRAP`, `KAFKA_USER`, `KAFKA_PASSWORD` (SASL_PLAINTEXT, SCRAM-SH
 (default `hazardmesh_`), consumer group `<prefix>engine`. Optional: `ENGINE_OFFSET_RESET` (latest),
 `ENGINE_SHOCK_G`, `ENGINE_VANS_REQUIRED`, `ENGINE_FUTURE_SKEW_S` (300; later events -> dlq future_ts), `ENGINE_WINDOW_S`, `ENGINE_LATENESS_S`, `ENGINE_TTL_S`,
 `ENGINE_PURGE_S`, `ENGINE_SNAP_M`, `ENGINE_HEALTH_TOPIC` (`health`, empty = off), `ENGINE_HEALTH_S`.
+`ENGINE_HEALTH_WINDOW_S` (900: the health record carries `dlq_window_count`, `dlq_window_by_reason`, `dedupe_window_count`
+for this rolling wall-clock window next to the lifetime `dlq_count` / `dlq_by_reason` / `dedupe_count`; the dashboard chip shows the window).
+`ENGINE_CATCHUP_LATENESS_S` (600): on a cold start the consumer may first drain a backlog (old committed offsets, partitions
+read at different speeds). Until the first record within `ENGINE_LATENESS_S` of the wall clock arrives, the watermark starts
+from those records (not from the restored hazard-state) and the allowed lateness is this value, so the backlog is not dumped
+into the DLQ; backlog hits already counted in the restored state are skipped. The `future_ts` guard and the wall-clock clamp stay.
 
 ```
 pip install -r requirements.txt -r requirements-test.txt && pytest          # no network

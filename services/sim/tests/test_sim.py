@@ -146,11 +146,11 @@ def test_vendored_road_data_matches_repo_copy():
     assert sha(REPO / "data" / "box.json") == sha(SIM_DIR / "data" / "box.json")
 
 
-def test_topics_yaml_has_the_11_prefixed_topics():
+def test_topics_yaml_has_the_12_prefixed_topics():
     d = yaml.safe_load((REPO / "pipeline" / "topics.yaml").read_text())
     names = [t["name"] for t in d["topics"]]
-    assert len(names) == len(set(names)) == 11
+    assert len(names) == len(set(names)) == 12   # S4 added the health topic
     assert d["prefix_default"] == "hazardmesh_"
-    assert {"raw-telemetry", "truth", "dlq", "hazard-state"} <= set(names)
+    assert {"raw-telemetry", "truth", "dlq", "hazard-state", "health"} <= set(names)
     state = next(t for t in d["topics"] if t["name"] == "hazard-state")
     assert state["config"]["cleanup.policy"] == "compact"

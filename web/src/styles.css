@@ -729,3 +729,38 @@ button:focus-visible,
 
 /* Integrator: the hidden attribute must win over component display rules. */
 [hidden] { display: none !important; }
+
+/* MapLibre controls follow the theme tokens (its default CSS is a white box in dark mode). */
+.hm-map-container .maplibregl-ctrl-group {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.hm-map-container .maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--line);
+}
+.hm-map-container .maplibregl-ctrl-group button:not(:disabled):hover {
+  background-color: var(--tint);
+}
+.hm-map-container .maplibregl-ctrl button:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.hm-map-container .maplibregl-ctrl-attrib,
+.hm-map-container .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--muted);
+}
+.hm-map-container .maplibregl-ctrl-attrib a {
+  color: var(--muted);
+}
+/* The icons are dark glyph images: invert them in dark mode; the hue turn keeps the compass needle red. */
+[data-theme="dark"] .hm-map-container .maplibregl-ctrl button .maplibregl-ctrl-icon,
+[data-theme="dark"] .hm-map-container .maplibregl-ctrl-attrib-button {
+  filter: invert(1) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hm-map-container .maplibregl-ctrl button .maplibregl-ctrl-icon,
+  :root:not([data-theme="light"]) .hm-map-container .maplibregl-ctrl-attrib-button {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}

@@ -297,6 +297,65 @@ def test_restore_from_state_topic(streets):
     assert h["state"] == "confirmed" and h["first_seen_ms"] == T0 and len(rec2.on("hazards")) == 1
 
 
+def test_cold_start_backlog_is_not_dumped_into_dlq(streets):
+    """Restored state is newer than the consumer's first (old) records: those start the watermark."""
+    rec = Rec()
+    e = Engine(Config(), rec, streets=streets, clock=lambda: NOW / 1000)
+    e.rec = rec
+    e.restore({"schema_version": 1, "cell_id": "8a61892ed877fff", "state": "suspect", "vans_confirming": 1,
+               "vans_required": 3, "severity": 2, "street_name": "", "lat": 12.962, "lon": 77.630,
+               "first_seen_ms": NOW - 60_000, "last_seen_ms": NOW - 60_000, "expires_at_ms": NOW + 3_540_000,
+               "event_ts_ms": NOW - 60_000})
+    e.start_catchup()
+    old = NOW - 3 * 3_600_000                                          # backlog three hours old
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):
+        e.process(fix(vid, old + i * 1000, z=SEV2_Z))
+    e.process(fix("VAN-04", old - 5 * 60_000))                         # slower partition, 5 min behind: kept
+    assert rec.on("dlq") == [] and e.counts["late"] == 0 and last_hazard(e)["state"] == "confirmed"
+    e.process(fix("VAN-05", old - 20 * 60_000))                        # beyond catch-up lateness: late
+    assert [v["reason"] for _, v in rec.on("dlq")] == ["late"]
+    e.process(fix("VAN-06", NOW - 1000))                               # live traffic: catch-up ends
+    assert e.catchup is False
+    e.process(fix("VAN-07", NOW - 40_000))                             # normal 30 s lateness again
+    assert [v["reason"] for _, v in rec.on("dlq")] == ["late", "late"]
+
+
+def test_backlog_hit_already_in_restored_state_is_not_counted_twice(streets):
+    rec = Rec()
+    e1 = Engine(Config(), rec, streets=streets, clock=lambda: NOW / 1000)
+    first = [fix(vid, T0 + i * 1000, z=SEV2_Z) for i, vid in enumerate(["VAN-01", "VAN-02"])]
+    for r in first:
+        e1.process(r)
+    rec2 = Rec()
+    e2 = Engine(Config(), rec2, streets=streets, clock=lambda: NOW / 1000)
+    e2.rec = rec2
+    e2.restore(rec.on("hazard-state")[-1][1])
+    e2.start_catchup()
+    for r in first:                                                    # the same records, replayed
+        e2.process(r)
+    assert rec2.on("hazards") == [] and e2.counts["replayed_hits"] == 2
+
+
+def test_health_window_counts_age_out_lifetime_stays(streets):
+    t = {"now": NOW / 1000}
+    rec = Rec()
+    e = Engine(Config(), rec, streets=streets, clock=lambda: t["now"])
+    e.process(fix(speed=500.0))
+    r = fix("VAN-01", NOW)
+    e.process(r)
+    e.process(dict(r))
+    e.emit_health()
+    h = rec.out[-1][2]
+    assert h["dlq_window_count"] == 1 and h["dlq_window_by_reason"] == {"bad_speed": 1}
+    assert h["dedupe_window_count"] == 1 and h["window_s"] == 900
+    t["now"] += 16 * 60                                                # 16 min later
+    e.process(fix("VAN-02", NOW + 16 * 60_000, speed=-1.0))
+    e.emit_health()
+    h = rec.out[-1][2]
+    assert h["dlq_window_count"] == 1 and h["dlq_count"] == 2 and h["dedupe_window_count"] == 0
+    assert h["dlq_by_reason"] == {"bad_speed": 2} and h["dedupe_count"] == 1
+
+
 # ---- Kafka loop with fakes --------------------------------------------------------------------
 class FakeMsg:
     def __init__(self, topic, value):

@@ -29,6 +29,9 @@ export interface TopicHealth {
   /** null = unknown (engine health not available) */
   dlq_count: number | null; dlq_last_reason: DlqReason;
   dedupe_count: number | null; stages_running: number; stages_total: number;
+  /** rolling window (window_s, default 15 min); absent/null = unknown (older engine) */
+  dlq_window_count?: number | null; dlq_window_by_reason?: Partial<Record<Exclude<DlqReason, ''>, number>> | null;
+  dedupe_window_count?: number | null; window_s?: number | null;
   /** null = unknown: Kafka cannot tell where a stage runs, the gateway never guesses */
   all_stages_on_condense: boolean | null;
   /** per-stage evidence; the UI's stages line comes only from this list (null/absent = unknown) */

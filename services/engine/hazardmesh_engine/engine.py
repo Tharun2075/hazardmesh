@@ -49,6 +49,8 @@ class Config:
     snap_neighbours: bool = True   # a hit near an active cell's first hit counts for that cell (cell edges)
     snap_m: float = 30.0
     health_topic: str = "health"   # "" disables the health record
+    health_window_s: int = 15 * 60  # rolling window for the DLQ / dedupe counters in the health record
+    catchup_lateness_ms: int = 10 * 60_000   # allowed lateness while a consumer drains an old backlog
 
     @classmethod
     def from_env(cls, env=None) -> "Config":
@@ -67,6 +69,8 @@ class Config:
             snap_neighbours=e("ENGINE_SNAP_NEIGHBOURS", "1") == "1",
             snap_m=float(e("ENGINE_SNAP_M", 30.0)),
             health_topic=e("ENGINE_HEALTH_TOPIC", "health"),
+            health_window_s=int(float(e("ENGINE_HEALTH_WINDOW_S", 900))),
+            catchup_lateness_ms=int(float(e("ENGINE_CATCHUP_LATENESS_S", 600)) * 1000),
         )
 
     def t(self, name: str) -> str:
@@ -117,8 +121,37 @@ class Cell:
     severity: int = 1
     anchor: tuple = (0.0, 0.0)                       # first hit point (snap reference)
 
+    restored_until: int = -1                         # hits at or before this were in the restored state
+
     def vans(self) -> int:
         return len({v for _, v, _ in self.hits})
+
+
+class RollingCounter:
+    """Per-minute buckets of a Counter on the wall clock; total() = the last window_s seconds."""
+
+    def __init__(self, window_s: int, clock: Callable[[], float]):
+        self.window_s, self.clock = max(int(window_s), 60), clock
+        self.buckets: deque = deque()   # (minute, Counter)
+
+    def add(self, key: str, n: int = 1) -> None:
+        m = int(self.clock() // 60)
+        if not self.buckets or self.buckets[-1][0] != m:
+            self.buckets.append((m, Counter()))
+            self._trim(m)
+        self.buckets[-1][1][key] += n
+
+    def _trim(self, m: int) -> None:
+        lo = m - self.window_s // 60 + 1
+        while self.buckets and self.buckets[0][0] < lo:
+            self.buckets.popleft()
+
+    def total(self) -> Counter:
+        self._trim(int(self.clock() // 60))
+        out = Counter()
+        for _, c in self.buckets:
+            out.update(c)
+        return out
 
 
 class Engine:
@@ -138,6 +171,8 @@ class Engine:
         self.counts = Counter()      # in, dlq, dedupe, late, shocks, positions, hazards
         self.out_counts = Counter()  # per output topic
         self.dlq_last_reason = ""
+        self.window = RollingCounter(cfg.health_window_s, self.clock)   # dlq_<reason>, dedupe
+        self.catchup = False        # set by start_catchup(): the consumer may first drain an old backlog
         self._health_mark = (self.clock(), Counter())
 
     # ---- outputs -------------------------------------------------------------------------------
@@ -148,9 +183,18 @@ class Engine:
     def _now_ms(self) -> int:
         return int(self.clock() * 1000)
 
+    def start_catchup(self) -> None:
+        """Called before consuming from Kafka. Until the first record within the allowed lateness of the wall
+        clock arrives, the consumer is draining a backlog (old committed offsets, partitions read at different
+        speeds): the watermark then starts from those records, not from the restored state, and the allowed
+        lateness is catchup_lateness_ms, so a cold start does not dump the backlog into the DLQ."""
+        self.catchup = True
+        self.max_ts = None   # restored cells keep their times; event time restarts from the stream itself
+
     def dlq(self, reason: str, original, event_id=None, detail: str = "", source_topic: str = "") -> None:
         self.counts["dlq"] += 1
         self.counts["dlq_" + reason] += 1
+        self.window.add("dlq_" + reason)
         self.dlq_last_reason = reason
         self._out(self.cfg.t("dlq"), event_id, {
             "schema_version": SCHEMA_VERSION, "event_id": event_id, "reason": reason, "detail": detail[:500],
@@ -208,6 +252,7 @@ class Engine:
             return self.dlq(bad[0], rec, eid, bad[1], source_topic)
         if eid in self.seen:
             self.counts["dedupe"] += 1
+            self.window.add("dedupe")
             return
         self.seen[eid] = True
         ts = rec["event_ts_ms"]
@@ -215,9 +260,18 @@ class Engine:
             # one far-future record must not drag the watermark forward (everything after would be "late")
             return self.dlq("future_ts", rec, eid, f"{(ts - self._now_ms()) // 1000} s ahead of the wall clock",
                             source_topic)
-        if self.max_ts is not None and ts < self.max_ts - self.cfg.lateness_ms:
+        if self.catchup and ts >= self._now_ms() - self.cfg.lateness_ms:
+            self.catchup = False           # caught up with live traffic: normal lateness from here on
+            self.counts["catchup_done"] += 1
+        if self.catchup:
+            allowed = max(self.cfg.lateness_ms, self.cfg.catchup_lateness_ms)
+            self.counts["catchup"] += 1
+        else:
+            allowed = self.cfg.lateness_ms
+        ref = self.max_ts
+        if ref is not None and ts < ref - allowed:
             self.counts["late"] += 1
-            return self.dlq("late", rec, eid, f"{(self.max_ts - ts) // 1000} s behind the newest event", source_topic)
+            return self.dlq("late", rec, eid, f"{(ref - ts) // 1000} s behind the newest event", source_topic)
         # watermark never runs ahead of the wall clock: a record a few minutes early (inside the skew) is
         # accepted but cannot make the on-time traffic after it look late
         clamped = min(ts, self._now_ms())
@@ -252,6 +306,9 @@ class Engine:
             lon: float | None = None) -> None:
         cell_id = self._target_cell(cell_id, lat, lon)
         c = self.cells.get(cell_id)
+        if c is not None and not c.expired and ts <= c.restored_until:
+            self.counts["replayed_hits"] += 1   # a backlog hit the restored state already counts
+            return
         if c is None or c.expired:
             c_lat, c_lon = h3.cell_to_latlng(cell_id)   # cell centre for the map; street from the hit point
             c = Cell(cell_id, round(c_lat, 6), round(c_lon, 6), self.streets.lookup(cell_id, lat, lon), ts, ts, ts)
@@ -313,6 +370,7 @@ class Engine:
                  expired=value["state"] == "expired", severity=int(value.get("severity", 1)))
         # van ids are not in the state record: placeholders at last_seen keep n/3 until the window passes them
         c.anchor = (c.lat, c.lon)
+        c.restored_until = c.last_seen
         base = (SEVERITY_EDGES_G[0] - 0.3, 1.8, 2.7)[c.severity - 1]
         for i in range(int(value.get("vans_confirming", 0))):
             c.hits.append((c.last_seen, f"restored-{i}", base))
@@ -330,9 +388,14 @@ class Engine:
         rates = [{"topic": t, "msg_per_s": round((cur[t] - before.get(t, 0)) / dt, 2)} for t in sorted(cur)]
         self._health_mark = (now, cur)
         states = Counter(self.state_of(c) for c in self.cells.values())
+        win = self.window.total()
+        by_reason = {r: win["dlq_" + r] for r in REASON_ORDER if win["dlq_" + r]}
+        life = {r: self.counts["dlq_" + r] for r in REASON_ORDER if self.counts["dlq_" + r]}
         return {"schema_version": SCHEMA_VERSION, "ts_ms": int(now * 1000), "stage": STAGE, "topics": rates,
                 "dlq_count": self.counts["dlq"], "dlq_last_reason": self.dlq_last_reason,
-                "dedupe_count": self.counts["dedupe"], "late_count": self.counts["late"],
+                "dedupe_count": self.counts["dedupe"], "window_s": self.window.window_s,
+                "dlq_window_count": sum(by_reason.values()), "dlq_window_by_reason": by_reason,
+                "dlq_by_reason": life, "dedupe_window_count": win["dedupe"], "late_count": self.counts["late"],
                 "in_count": self.counts["in"], "cells_suspect": states["suspect"],
                 "cells_confirmed": states["confirmed"], "cells_expired": states["expired"],
                 "watermark_ms": (self.max_ts - self.cfg.lateness_ms) if self.max_ts is not None else None}

@@ -25,7 +25,7 @@ def main() -> int:
         return 2
     url = urllib.parse.urljoin(base if base.endswith("/") else base + "/", "demo/inject")   # keeps the path prefix
     req = urllib.request.Request(url, data=json.dumps({"scenario": "pothole"}).encode(), method="POST",
-                                 headers={"content-type": "application/json", "x-demo-token": token})
+                                 headers={"content-type": "application/json", "x-demo-token": token})  # guard-scan: allow (header name)
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             print(r.status, r.read().decode()[:500])
