@@ -172,6 +172,29 @@ def test_expiry_after_sixty_minutes_event_time(eng):
     assert h["state"] == "suspect" and h["vans_confirming"] == 1 and h["first_seen_ms"] == last + 121 * 60_000
 
 
+def test_lone_shock_does_not_keep_confirmed_cell_alive(eng):
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):
+        eng.process(fix(vid, T0 + i * 1000, z=SEV2_Z))
+    last = T0 + 2000
+    eng.process(fix("VAN-07", last + 40 * 60_000, z=SEV2_Z))   # one kerb hit 40 min later
+    h = last_hazard(eng)
+    assert h["state"] == "confirmed" and h["expires_at_ms"] == last + 3_600_000
+    eng.process(fix("VAN-09", last + 60 * 60_000, lat=12.93, lon=77.62))
+    assert last_hazard(eng)["state"] == "expired"
+
+
+def test_corroborated_hits_keep_confirmed_cell_alive(eng):
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):
+        eng.process(fix(vid, T0 + i * 1000, z=SEV2_Z))
+    t = T0 + 40 * 60_000
+    eng.process(fix("VAN-07", t, z=SEV2_Z))
+    eng.process(fix("VAN-08", t + 60_000, z=SEV2_Z))           # a second van in the window: still a pothole
+    h = last_hazard(eng)
+    assert h["state"] == "confirmed" and h["expires_at_ms"] == t + 60_000 + 3_600_000
+    eng.process(fix("VAN-09", T0 + 70 * 60_000, lat=12.93, lon=77.62))
+    assert last_hazard(eng)["state"] == "confirmed"
+
+
 # ---- dedupe / lateness / DLQ ------------------------------------------------------------------
 def test_duplicate_event_id_ignored(eng):
     r = fix("VAN-01", T0, z=SEV2_Z)

@@ -105,6 +105,18 @@ def test_tombstone_on_hazard_state_removes_cell():
     assert s.ingest("hazardmesh_positions", b"VAN-01", None) == []          # tombstone elsewhere: ignored
 
 
+def test_late_copy_cannot_revive_a_tombstoned_cell():
+    s = State(Config(), clock=Clock())
+    s.ingest("hazardmesh_hazard-state", CELL.encode(), j(hazard("confirmed", 3)))
+    s.ingest("hazardmesh_hazard-state", CELL.encode(), None)
+    # the advisor's hazards-ui copy of the same record lands after the tombstone
+    assert s.ingest("hazardmesh_hazards-ui", CELL.encode(), j(hazard("confirmed", 3))) == []
+    assert CELL not in s.cells
+    # a genuinely new hit after the tombstone brings the cell back
+    ev = s.ingest("hazardmesh_hazards-ui", CELL.encode(), j(hazard("confirmed", 3, last=T0 + 1000)))
+    assert ev and ev[0][0] == "hazard_cell" and CELL in s.cells
+
+
 def test_bad_records_are_counted_not_crashing():
     s = State(Config(), clock=Clock())
     assert s.ingest("hazardmesh_hazards-ui", b"k", b"{not json") == []

@@ -96,6 +96,7 @@ class State:
         self.lock = threading.RLock()
         self.vans: OrderedDict[str, dict] = OrderedDict()
         self.cells: dict[str, dict] = {}
+        self.removed: OrderedDict = OrderedDict()   # cell_id -> last_seen_ms at its tombstone
         self.seeded: OrderedDict[str, tuple] = OrderedDict()   # hazard_id -> (lat, lon)
         self.stage_seen: dict[str, int] = {}
         self.stage_health: dict[str, tuple[int, dict]] = {}    # stage -> (received ms, record)
@@ -179,6 +180,11 @@ class State:
         cell["street_name"] = cell["street_name"] if isinstance(cell["street_name"], str) else ""
         cell["vans_required"] = cell["vans_required"] if _int(cell["vans_required"]) else 3
         cid = cell["cell_id"]
+        gone = self.removed.get(cid)
+        if gone is not None:
+            if cell["last_seen_ms"] <= gone:   # a copy from another topic landing after the tombstone
+                return []
+            del self.removed[cid]              # a new hit after the tombstone: the cell is back
         old = self.cells.get(cid)
         if old is not None:
             same = all(old[k] == cell[k] for k in HAZARD_FIELDS)
@@ -194,8 +200,13 @@ class State:
         return events
 
     def _remove_cell(self, cid: str) -> list:
-        if self.cells.pop(cid, None) is None:
+        old = self.cells.pop(cid, None)
+        if old is None:
             return []
+        self.removed[cid] = old["last_seen_ms"]
+        self.removed.move_to_end(cid)
+        while len(self.removed) > self.cfg.max_cells:
+            self.removed.popitem(last=False)
         return [("hazard_removed", {"schema_version": SCHEMA_VERSION, "cell_id": cid, "gateway_ts_ms": self.now_ms()})]
 
     def _cap_cells(self) -> None:

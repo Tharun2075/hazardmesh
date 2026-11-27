@@ -40,6 +40,7 @@ class Config:
     shock_g: float = 0.45          # normal ride |N(0.12, 0.06)| g stays below; a sev-1 pothole at walking pace still passes
     min_speed_kmh: float = 3.0
     vans_required: int = 3
+    refresh_vans: int = 2          # a confirmed cell's TTL restarts only on a hit with this many distinct vans in the window
     window_ms: int = 15 * 60_000
     lateness_ms: int = 30_000
     future_skew_ms: int = 5 * 60_000   # event time this far past the wall clock -> dlq future_ts (watermark guard)
@@ -60,6 +61,7 @@ class Config:
             shock_g=float(e("ENGINE_SHOCK_G", 0.45)),
             min_speed_kmh=float(e("ENGINE_MIN_SPEED_KMH", 3.0)),
             vans_required=int(e("ENGINE_VANS_REQUIRED", 3)),
+            refresh_vans=int(e("ENGINE_REFRESH_VANS", 2)),
             window_ms=int(float(e("ENGINE_WINDOW_S", 900)) * 1000),
             lateness_ms=int(float(e("ENGINE_LATENESS_S", 30)) * 1000),
             future_skew_ms=int(float(e("ENGINE_FUTURE_SKEW_S", 300)) * 1000),
@@ -122,6 +124,7 @@ class Cell:
     anchor: tuple = (0.0, 0.0)                       # first hit point (snap reference)
 
     restored_until: int = -1                         # hits at or before this were in the restored state
+    alive_ts: int = 0                                # TTL counts from here: last hit, or last corroborated hit once confirmed
 
     def vans(self) -> int:
         return len({v for _, v, _ in self.hits})
@@ -321,6 +324,10 @@ class Engine:
         c.hits = deque(sorted(h for h in c.hits if h[0] >= lo))
         if c.vans() >= self.cfg.vans_required:
             c.confirmed = True
+        # a lone shock on a confirmed cell is noted but does not keep it alive: a real pothole is felt
+        # by several vans per window (live seeds: 2+ vans at least every 22 min), a kerb hit once is not
+        if not c.confirmed or c.vans() >= self.cfg.refresh_vans:
+            c.alive_ts = max(c.alive_ts, ts)
         c.severity = severity_class(statistics.median(h[2] for h in c.hits))
         self.counts["hits"] += 1
         self.publish(c)
@@ -332,7 +339,7 @@ class Engine:
         self._last_sweep = self.max_ts
         for cid in list(self.cells):
             c = self.cells[cid]
-            exp_at = c.last_seen + self.cfg.ttl_ms
+            exp_at = c.alive_ts + self.cfg.ttl_ms
             if not c.expired and exp_at <= self.max_ts:
                 c.expired = True
                 c.event_ts = exp_at
@@ -351,7 +358,7 @@ class Engine:
         return {"schema_version": SCHEMA_VERSION, "cell_id": c.cell_id, "state": self.state_of(c),
                 "vans_confirming": n, "vans_required": self.cfg.vans_required, "severity": c.severity,
                 "street_name": c.street, "lat": c.lat, "lon": c.lon, "first_seen_ms": c.first_seen,
-                "last_seen_ms": c.last_seen, "expires_at_ms": c.last_seen + self.cfg.ttl_ms,
+                "last_seen_ms": c.last_seen, "expires_at_ms": c.alive_ts + self.cfg.ttl_ms,
                 "event_ts_ms": c.event_ts}
 
     def publish(self, c: Cell) -> None:
@@ -371,6 +378,7 @@ class Engine:
         # van ids are not in the state record: placeholders at last_seen keep n/3 until the window passes them
         c.anchor = (c.lat, c.lon)
         c.restored_until = c.last_seen
+        c.alive_ts = min(c.last_seen, int(value.get("expires_at_ms", c.last_seen + self.cfg.ttl_ms)) - self.cfg.ttl_ms)
         base = (SEVERITY_EDGES_G[0] - 0.3, 1.8, 2.7)[c.severity - 1]
         for i in range(int(value.get("vans_confirming", 0))):
             c.hits.append((c.last_seen, f"restored-{i}", base))

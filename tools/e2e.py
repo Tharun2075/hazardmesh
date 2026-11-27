@@ -297,7 +297,7 @@ def active_places() -> list[tuple[float, float]]:
     for v in latest.values():
         if isinstance(v, dict) and v.get("expires_at_ms", 0) > now - 3_600_000:
             out.append((v["lat"], v["lon"]))
-    reg = PROOF / "e2e-cells.jsonl"     # our own earlier test cells: the engine keeps them live (60 min) after the tombstone
+    reg = PROOF / "e2e-cells.jsonl"     # our own earlier test cells: the engine keeps them live (60 min from their last corroborated hit)
     if reg.exists():
         for ln in reg.read_text().splitlines():
             try:
