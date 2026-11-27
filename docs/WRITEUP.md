@@ -91,7 +91,7 @@ Details: [CONDENSE.md](CONDENSE.md).
 - **Join**: positions x confirmed cells with a heading cone and distance; one advisory per van and cell.
   In the S4 live run, six fixes of one test van towards a confirmed cell produced exactly 1 advisory
   (source: [S4-CHECK.md](S4-CHECK.md)).
-- **Tests** (all offline, Kafka faked): sim 10, engine 39, advisor 11, gateway 28 and archiver 17
+- **Tests** (all offline, Kafka faked): sim 12, engine 41, advisor 11, gateway 29 and archiver 17
   passed (run at this commit); schemas: 6 good records valid and
   10 bad records rejected ([S1-CHECK.md](S1-CHECK.md)).
 - **Live runs on the Condense Kafka sandbox**: with injected bad, late and duplicate records, the engine
@@ -144,7 +144,7 @@ GL, deck.gl and h3-js; OpenStreetMap data and OpenFreeMap tiles. Licences: [LICE
 - Synthetic data only: vans, shocks and potholes are simulated; accuracy is measured against the
   simulator's ground truth, not real roads. It is a prototype, not a certified product.
 - A pothole that fewer than 3 distinct vans cross within 15 minutes is never confirmed.
-- One Bengaluru box; fixed 60-minute TTL; one replica per service; the Atlas archive is a single free M0 cluster.
+- One Bengaluru box; a fixed 60-minute TTL, restarted only by a corroborated hit (2 or more vans within 15 min, ENGINE_REFRESH_VANS default 2; no decay or repair flow); one replica per service; the Atlas archive is a single free M0 cluster.
 
 ## Next steps
 - A road-desk view for operators that reads the Atlas archive directly.
