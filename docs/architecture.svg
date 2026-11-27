@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 840" width="1280" height="840" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" width="1320" height="840" role="img" aria-labelledby="t d">
   <title id="t">HazardMesh architecture on Condense</title>
   <desc id="d">Simulator writes raw-telemetry. A Condense Library Data Simulator writes bg-telemetry as background load that nothing reads. The engine validates (bad records to the DLQ), dedupes, applies a watermark, groups shocks into H3 cells in a 15-minute window, confirms a hazard at 3 distinct vans and expires it after a TTL. It writes hazards, hazard-state, hazards-ui, roaddesk-queue, positions and health. The advisor joins positions with confirmed hazards and writes advisories. The gateway, exposed over HTTPS by Condense, turns the topics into one SSE stream and serves the dashboard to the browser. The archiver reads roaddesk-queue and hazard-state and upserts one document per cell into a MongoDB Atlas free cluster outside Condense.</desc>
   <defs>
@@ -196,29 +196,29 @@
   <text class="xs" x="880" y="743">outside Condense</text>
 
   <!-- browser -->
-  <path class="edge-out" d="M1010,514 L1056,514" marker-end="url(#ao)"/>
-  <text class="xs ok" x="1033" y="504" text-anchor="middle">HTTPS</text>
-  <text class="xs ok" x="1033" y="532" text-anchor="middle">+ SSE</text>
+  <path class="edge-out" d="M1010,514 L1096,514" marker-end="url(#ao)"/>
+  <text class="xs ok" x="1066" y="504" text-anchor="middle">HTTPS</text>
+  <text class="xs ok" x="1066" y="532" text-anchor="middle">+ SSE</text>
 
   <!-- archiver to Atlas -->
-  <path class="edge-out" d="M1010,672 L1056,672" marker-end="url(#ao)"/>
-  <text class="xs ok" x="1033" y="662" text-anchor="middle">upsert</text>
-  <text class="xs ok" x="1033" y="690" text-anchor="middle">per cell</text>
-  <rect class="surface" x="1060" y="628" width="200" height="88" rx="10"/>
-  <text class="h2" x="1074" y="652">MongoDB Atlas</text>
-  <text class="xs" x="1074" y="670">free M0, outside Condense</text>
-  <text class="xs" x="1074" y="688">roaddesk, hazard_state</text>
-  <text class="xs muted" x="1074" y="705">one document per cell</text>
-  <rect class="surface" x="1060" y="420" width="200" height="188" rx="10"/>
-  <text class="h2" x="1074" y="444">Browser dashboard</text>
-  <text class="xs" x="1074" y="466">live map: vans, H3 cells</text>
-  <text class="xs" x="1074" y="483">suspect n/3, confirmed, expired</text>
-  <text class="xs" x="1074" y="500">van display preview</text>
-  <text class="xs" x="1074" y="517">latency meter, pipeline health</text>
-  <text class="xs" x="1074" y="534">accuracy vs simulator truth</text>
-  <text class="xs" x="1074" y="551">road desk queue</text>
-  <text class="xs muted" x="1074" y="574">users: fleet safety manager,</text>
-  <text class="xs muted" x="1074" y="591">road desk (human review)</text>
+  <path class="edge-out" d="M1010,672 L1096,672" marker-end="url(#ao)"/>
+  <text class="xs ok" x="1066" y="662" text-anchor="middle">upsert</text>
+  <text class="xs ok" x="1066" y="690" text-anchor="middle">per cell</text>
+  <rect class="surface" x="1100" y="628" width="200" height="88" rx="10"/>
+  <text class="h2" x="1114" y="652">MongoDB Atlas</text>
+  <text class="xs" x="1114" y="670">free M0, outside Condense</text>
+  <text class="xs" x="1114" y="688">roaddesk, hazard_state</text>
+  <text class="xs muted" x="1114" y="705">one document per cell</text>
+  <rect class="surface" x="1100" y="420" width="200" height="188" rx="10"/>
+  <text class="h2" x="1114" y="444">Browser dashboard</text>
+  <text class="xs" x="1114" y="466">live map: vans, H3 cells</text>
+  <text class="xs" x="1114" y="483">suspect n/3, confirmed, expired</text>
+  <text class="xs" x="1114" y="500">van display preview</text>
+  <text class="xs" x="1114" y="517">latency meter, pipeline health</text>
+  <text class="xs" x="1114" y="534">accuracy vs simulator truth</text>
+  <text class="xs" x="1114" y="551">road desk queue</text>
+  <text class="xs muted" x="1114" y="574">users: fleet safety manager,</text>
+  <text class="xs muted" x="1114" y="591">road desk (human review)</text>
 
   <text class="xs muted" x="32" y="806">All telemetry is synthetic. Vehicle IDs only, no driver data. Prototype, not a certified product.</text>
   <text class="xs muted" x="32" y="826">Map data (c) OpenStreetMap contributors, ODbL. Emergencies use 112 and the AIS-140 emergency button, never this tool.</text>

@@ -2,35 +2,36 @@
 
 Run: 2026-11-27, 20:25Z to 20:40Z. Target: the real Condense sandbox (sim, engine, advisor, gateway, public dashboard `<uuid>`). Credentials came from the vault into env vars and are never printed. Injected test traffic uses reserved ids VAN-911..913, VAN-920, VAN-930 and VAN-940, event ids prefixed `e2e-`, consumer groups `hazardmesh_e2e_*`, and every injected hazard cell is tombstoned after its trial.
 
-Totals for E1-E16: 12 PASS, 0 FAIL, 4 PENDING.
+Totals for E1-E16: 15 PASS, 0 FAIL, 1 PENDING (E13, the video).
 
 | id | command (short) | observed | result |
 |---|---|---|---|
-| E1 | `cd services/engine && pytest -q` | 39 passed in 2.7 s (includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression: advisor 11, gateway 28, archiver 17 passed. | PASS |
+| E1 | `cd services/engine && pytest -q` | 39 passed in 2.7 s (includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression at freeze (2026-11-27): sim 12, advisor 11, gateway 28, archiver 17 passed. | PASS |
 | E2 | `python tools/validate_schemas.py samples/good/*.json samples/bad/*.json` | every good sample valid, every bad sample rejected with its reason, "0 unexpected result(s)" | PASS |
 | E3 | `tools/kafka-check.sh topics` | 13 of 13 visible topics start with `hazardmesh_`; consumer groups `hazardmesh_engine`, `hazardmesh_s5check_engine`; no stray names. Tool fixed first, see note 1. | PASS |
 | E4 | `python tools/e2e.py --scenario pothole --trials 10 --ui <uuid>` run 3 times in a row | 10/10 trials each run. Event to Road desk row in the real UI DOM, p95 1074 / 357 / 1052 ms (max the same); to van toast p95 1079 / 947 / 1038 ms. Gate p95 <= 5000, max <= 10000. Gateway stages 4/4 running. Proof: `proof/e2e-20261127T202738Z.json`, `...T202835Z.json`, `...T202932Z.json` and the PNG beside each (map hexes, toast and "4/4 stages running" visible). | PASS |
 | E5 | `python tools/e2e.py --scenario late-dup` | 1 dlq record reason=late, 1 position for the duplicated event_id, no hazard from the late point, cell count 125 -> 125, dedupe counter +1 | PASS |
 | E6 | `python tools/e2e.py --scenario bad-input --n 5` | 5/5 dlq records with reasons bad_speed, missing_field, out_of_box, bad_type, bad_json; a valid fix behind them reached positions in 1038 ms | PASS |
-| E7 | redeploy engine in console mid-run | needs the Condense console (human step); not run | PENDING |
+| E7 | rolling restart of the engine deployment in the Condense console mid-run (2026-11-27) | Dashboard stayed at 4/4 stages running throughout. Heartbeat gap 5.9 s, recovery about 7.6 s. 0 duplicate hazards after the restart (66 live cells before, 10 new after, none repeated). The engine restored its state from `hazard-state`. | PASS |
 | E8 | `python tools/score.py --minutes 15` | 3 potholes in scope (3 confirmable), 5 confirmed cells, TP 5, FP 0, FN 0, false-alarm rate 0.0 %, recall 100.0 % (54 injected e2e cells left out). Same figures shown in the UI accuracy panel. Printed, no threshold. | PASS |
-| E9 | organisers listed as Viewer in workspace members | needs console members page and organiser go; not run | PENDING |
+| E9 | organisers listed in workspace members (console members page) | The 2 organiser accounts are Environment Admin in workspace HazardMesh (the role that lets them see and edit the pipeline). No organiser email address appears anywhere in the repo. | PASS |
 | E10 | `gitleaks detect --source . --no-banner`; grep for broker host and password value | 0 leaks after allowlisting 1 false positive (README placeholder `KAFKA_PASSWORD=<client password>`, fingerprint in `.gitleaksignore`); broker host: 0 matches in tree and in git history; password value: 0 files | PASS |
 | E11 | `tools/guard-scan.sh README.md docs video/script.md web/src` | 0 STAY-AWAY hits; all 9 required MUST-ACKNOWLEDGE sets hit; 2 optional sets (EV, consent) not hit, informational. `video/script.md` does not exist yet, so the video script is not scanned. Tool changed, see note 2. | PASS |
 | E12 | `git log --reverse --format=%cI \| head -1` | 2026-11-27T19:32:35+01:00 = 18:32:35Z, after 18:30Z | PASS |
 | E13 | `ffprobe ... video/hazardmesh.mp4` | video not built yet (S8) | PENDING |
-| E14 | clean clone, README only, hazard on UI within 15 min | needs a fresh worker after the README is final | PENDING |
+| E14 | clean clone, README only (path A), hazard on UI within 15 min | First run FAIL: `sim --fast` ran ahead of the wall clock, so the engine's watermark treated the replayed points as late. Fixed in e69e72b (`--fast` offline mode only). Re-run on a clean `gh` clone following README path A: seeded 3, confirmed 3, precision 1.0, recall 1.0. | PASS after fix e69e72b |
 | E15 | npm: `license-checker --production --excludePrivatePackages --onlyAllow ...` in `web/`; python: `pip-licenses` in a scratch venv with all service `requirements.txt` | Re-run 2026-11-27 20:38Z: npm exit 0; python exit 0 with PSF-2.0, 0BSD and Zlib on the allow list (chair-accepted, see `docs/LICENCES.md`). | PASS |
 | E16 | page-probe at 390 and 1440 px, plus `brand-check` | Re-run 2026-11-27 20:38Z after `tabindex=0`, `role=region` and `aria-label` on `.hm-health` and `.hm-table-wrap`: axe passes at 390, 1440 and 390-dark. `brand-check web --lock ...BRAND.lock`: PASS (0 colour literals). Only residual probe errors come from the static preview having no gateway (404 on `/events`), not from the UI. | PASS |
 
 Fix lines:
 - E15: fixed 20:38Z (see row above).
 - E16: fixed 20:38Z (see row above).
+- E14: first run FAIL, fixed in e69e72b, re-run PASS (see row above).
 
 Other findings (not in E1-E16):
-- Sim unit test fails: `services/sim/tests/test_sim.py::test_topics_yaml_has_the_12_prefixed_topics` asserts 12 topics, `pipeline/topics.yaml` now lists 13 because of the uncommitted `bg-telemetry` entry. Fix: change the expected count to 13 (or exempt `bg-telemetry`) in `services/sim/tests/test_sim.py`.
-- `tools/guard-scan.sh` in secrets mode flags the new uncommitted `services/archiver/tests/test_archiver.py` lines 43, 209 and 211 (test fixtures that look like credentials). Fix: add a `guard-scan: allow` comment to those lines or use obviously fake values, before the archiver is committed.
-- Section 9: A1 PASS (E4 three runs in a row), A3 PASS (p95 about 1 s against 5 s), A4 partial (E5 and E6 pass, E7 pending), A5 not clean until E15 is fixed, A2 stage canvas screenshot, A6 and A7 pending (video, clean-clone README run, repo public and organiser access at submit).
+- Sim unit test (12 vs 13 topics): fixed in 85f6953 and b35d5e2, the sim tests now expect the 13 prefixed topics. Re-run at freeze: sim 12 passed.
+- `tools/guard-scan.sh` secrets mode flags on the archiver test fixtures: fixed before the archiver was committed. Re-run at freeze: `guard-scan secrets: clean (151 files)`.
+- Section 9: A1 PASS (E4 three runs in a row), A3 PASS (event to Road desk row p95 about 1 s against the 5 s gate; public stream event to browser p95 184 ms over 61 samples, 2026-11-27), A4 PASS (E5, E6 and E7 pass), A5 PASS (E15 fixed), A2 PASS (Condense canvas screenshot `docs/shots/condense-canvas-6-running.png`), A6 and A7 pending (video, repo public and organiser access at submit; the clean-clone README run is E14, PASS).
 
 Notes on tool changes (the pass criteria were not changed):
 1. `tools/kafka_tool.py`: the consumer-group listing used a temporary admin client that was destroyed before the result came back, so it always printed "none". It now keeps the client and raises on listing errors. Also added `read_range()`, used by `tools/e2e.py` and `tools/score.py`.

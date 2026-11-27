@@ -1,7 +1,7 @@
 # HazardMesh: submission write-up
 
 Team HazardMesh. Author: Dr. Tharun Reddy Kandukuri. Configure 2026 (Condense mobility hackathon).
-Live demo: `<DEMO_URL>`. Demo video: `<VIDEO_URL>`. Repository commit judged: `<COMMIT_SHA>`.
+Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: `<VIDEO_URL>`. Repository commit judged: `<COMMIT_SHA>`.
 
 **Pitch:** one van hits a pothole; every van behind it gets a warning within seconds.
 
@@ -104,7 +104,7 @@ Details: [CONDENSE.md](CONDENSE.md).
   bounded memory; SSE client limit and bounded queues; the only write route is off by default and
   token-gated.
 - **Latency**: the dashboard shows event-to-screen latency (p50 / p95) live. Measured p95 on the
-  deployed pipeline: `<LATENCY_P95>` (to be filled from the end-to-end run report).
+  deployed pipeline: **p95 184 ms** (p50 41 ms, 61 samples over 60 s on the public gateway, 2026-11-27; event time to arrival in the browser stream; event to gateway alone is 46 ms). The end-to-end test (E4) gate is p95 <= 5 s and measured about 1 s to the Road desk row.
 
 ## 4. Innovation (15)
 - **Crowd confirmation from different vans**: one van's shock is only a suspect (1/3); a hazard is
@@ -121,7 +121,7 @@ Details: [CONDENSE.md](CONDENSE.md).
 
 ## 5. Presentation and clarity (10)
 - One live URL for judges; dashboard with map, van display preview, pipeline health, DLQ chip, accuracy
-  card and the road-desk tab; works on laptop and phone widths (screenshots in `docs/shots/`).
+  card and the road-desk tab; works on laptop and phone widths (screenshots in `docs/shots/`). All six pipeline nodes Running on the Condense canvas: ![Condense canvas, 6 nodes running](shots/condense-canvas-6-running.png).
 - README with setup, every config variable, the data generator, and three ways to reproduce (offline,
   local Kafka, Condense). Architecture diagram in light and dark themes. Demo video under 5 minutes.
 

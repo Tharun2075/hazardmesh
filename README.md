@@ -11,7 +11,7 @@ It is a prototype built in the Configure 2026 hackathon, not a certified product
 human decides what happens next. All telemetry is **synthetic data**: simulated vans driving on real
 OpenStreetMap roads in Bengaluru. No personal data is used.
 
-- Live demo: `<DEMO_URL>`
+- Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`
 - Team: HazardMesh. Author: Dr. Tharun Reddy Kandukuri.
 - Write-up: [docs/WRITEUP.md](docs/WRITEUP.md). Condense details: [docs/CONDENSE.md](docs/CONDENSE.md).
   Declarations (AI tools, licences, data): [DECLARATIONS.md](DECLARATIONS.md).
@@ -182,7 +182,7 @@ advisor, gateway and archiver:
    writing to `bg-telemetry`.
 
 Demo inject (optional, off by default): with `GATEWAY_DEMO_INJECT=1` and a `DEMO_TOKEN` on the gateway,
-`GATEWAY_URL=<DEMO_URL> DEMO_TOKEN=<token> python3 tools/demo_inject.py` makes three synthetic demo
+`GATEWAY_URL=https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/ DEMO_TOKEN=<token> python3 tools/demo_inject.py` makes three synthetic demo
 vans report the same pothole, and the cell goes 1/3, 2/3, confirmed on the map. The public page never
 calls this route and holds no token.
 

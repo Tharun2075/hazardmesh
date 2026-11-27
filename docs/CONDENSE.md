@@ -43,6 +43,21 @@ The sixth is the Library bg-sim node (section 2b), which is not wired to the oth
 labelled with the Kafka topics that carry the data between the nodes (the apps read their topic names
 from the environment; the canvas edges document the flow).
 
+Deployments (the six live nodes, as shown on the canvas):
+
+| name | Condense type | version | built from commit |
+|---|---|---|---|
+| hazardmesh-sim | Input Connector | 1.0.0 | 14f72ed (later sim commits change only the README and tests; see DEPLOY notes) |
+| hazardmesh-engine | Transform | 1.1.0 | 85f6953 |
+| hazardmesh-advisor | Transform | 1.0.0 | 1537c08 |
+| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.2.0 | b35d5e2 |
+| hazardmesh-archiver | Output Connector | 1.0.0 | b35d5e2 |
+| hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
+
+The sim pod predates e69e72b, which only touches the `--fast` offline mode.
+
+![Condense canvas, 6 nodes running](shots/condense-canvas-6-running.png)
+
 ## 2a. Archiver and MongoDB Atlas (road-desk store)
 `hazardmesh-archiver` is an Output Connector that makes the road-desk queue durable. It reads
 `roaddesk-queue` and `hazard-state` and writes to a free MongoDB Atlas M0 cluster, collections
@@ -115,7 +130,7 @@ it to 8080, the port the FastAPI app listens on. Condense then gives the deploym
 of the form `https://app.condense.io/<deployment-id>/`, shown on the node's Connector Details >
 Environment Variables > Ingress Path. The proxy strips the path prefix, so the app serves at `/`; the
 dashboard uses only relative URLs, so it works under any prefix.
-- Judges open the dashboard with no login (`<DEMO_URL>`).
+- Judges open the dashboard with no login (https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/).
 - One URL carries the page, the Server-Sent Events stream (`/events`, live, not buffered) and `/health`.
 - The read routes are public by design (synthetic data only). Abuse limits: `SSE_MAX_CLIENTS`, bounded
   per-client queues, `ALLOWED_ORIGINS`. The only write route, `/demo/inject`, is off by default and
