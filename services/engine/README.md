@@ -24,7 +24,7 @@ first hit. On start the engine rebuilds its cells from the compacted `hazard-sta
 
 Env: `KAFKA_BOOTSTRAP`, `KAFKA_USER`, `KAFKA_PASSWORD` (SASL_PLAINTEXT, SCRAM-SHA-512), `TOPIC_PREFIX`
 (default `hazardmesh_`), consumer group `<prefix>engine`. Optional: `ENGINE_OFFSET_RESET` (latest),
-`ENGINE_SHOCK_G`, `ENGINE_VANS_REQUIRED`, `ENGINE_WINDOW_S`, `ENGINE_LATENESS_S`, `ENGINE_TTL_S`,
+`ENGINE_SHOCK_G`, `ENGINE_VANS_REQUIRED`, `ENGINE_FUTURE_SKEW_S` (300; later events -> dlq future_ts), `ENGINE_WINDOW_S`, `ENGINE_LATENESS_S`, `ENGINE_TTL_S`,
 `ENGINE_PURGE_S`, `ENGINE_SNAP_M`, `ENGINE_HEALTH_TOPIC` (`health`, empty = off), `ENGINE_HEALTH_S`.
 
 ```
