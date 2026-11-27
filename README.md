@@ -15,6 +15,8 @@ decision support only, not a certified product. Road geometry from OpenStreetMap
 - `schemas/` JSON Schemas (draft 2020-12) for raw telemetry, hazards, advisories and DLQ records
 - `pipeline/topics.yaml` Kafka topics (prefix from `TOPIC_PREFIX`, default `hazardmesh_`)
 - `services/sim/` telemetry simulator (Condense custom input connector or external Kafka client)
+- `services/advisor/` positions x confirmed hazards -> advisories (Condense custom transform)
+- `services/gateway/` FastAPI: Kafka -> one SSE stream for the UI, `/health`, `/demo/inject`
 - `data/osm-segments-blr.csv` prebaked OpenStreetMap road points (ODbL)
 - `tools/` schema validation, Kafka check, guard scan
 

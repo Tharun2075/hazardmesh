@@ -1,0 +1,314 @@
+"""Gateway logic and HTTP/SSE, no network: State with fake records, FastAPI TestClient with a FakeFeed."""
+import json
+import pathlib
+import re
+import threading
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
+
+from hazardmesh_gateway import state as st
+from hazardmesh_gateway.app import Settings, create_app
+from hazardmesh_gateway.demo import ROAD_POINTS, pothole_records
+from hazardmesh_gateway.feed import FakeFeed
+from hazardmesh_gateway.state import Config, State
+
+REPO = pathlib.Path(__file__).resolve().parents[3]
+CONTRACT = REPO.parent / "web-draft" / "CONTRACT.md"
+T0 = 1_795_800_000_000
+CELL = "8a618925a347fff"
+
+
+def schema(name):
+    return Draft202012Validator(json.loads((REPO / "schemas" / f"{name}.json").read_text()))
+
+
+class Clock:
+    def __init__(self, t=T0 / 1000):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def hazard(state="suspect", n=1, last=T0, severity=2, cell=CELL, expires=None):
+    return {"schema_version": 1, "cell_id": cell, "state": state, "vans_confirming": n, "vans_required": 3,
+            "severity": severity, "street_name": "80 Feet Road", "lat": 12.9514, "lon": 77.6214,
+            "first_seen_ms": T0 - 60_000, "last_seen_ms": last, "expires_at_ms": expires or last + 3_600_000,
+            "event_ts_ms": last}
+
+
+def position(vid="VAN-07", ts=T0):
+    return {"schema_version": 1, "event_id": f"ev-{vid}-{ts}", "vehicle_id": vid, "lat": 12.95, "lon": 77.62,
+            "heading_deg": 90.0, "speed_kmh": 30.0, "cell_id": CELL, "event_ts_ms": ts}
+
+
+def advisory():
+    return {"schema_version": 1, "vehicle_id": "VAN-08", "cell_id": CELL, "distance_m": 300, "severity": 2,
+            "message": "Hazard ahead 300 m, slow down", "event_ts_ms": T0, "valid_until_ms": T0 + 60_000}
+
+
+def engine_health(ts=T0):
+    return {"schema_version": 1, "ts_ms": ts, "stage": "hazardmesh-engine",
+            "topics": [{"topic": "hazardmesh_positions", "msg_per_s": 30.0}, {"topic": "hazardmesh_dlq", "msg_per_s": 0.1}],
+            "dlq_count": 19, "dlq_last_reason": "bad_type", "dedupe_count": 15}
+
+
+def j(v):
+    return json.dumps(v).encode()
+
+
+# ---- State ------------------------------------------------------------------------------------
+def test_position_event_matches_schema_and_contract():
+    s = State(Config(), clock=Clock())
+    ev = s.ingest("hazardmesh_positions", b"VAN-07", j(position()))
+    names = [e[0] for e in ev]
+    assert names == ["van_position", "latency_sample"]
+    van = ev[0][1]
+    assert not list(schema("position").iter_errors(van)), van
+    assert van["gateway_ts_ms"] == T0
+    assert ev[1][1] == {"schema_version": 1, "event_id": van["event_id"], "event_ts_ms": T0, "gateway_ts_ms": T0}
+    # latency samples are throttled to 1/s
+    assert [e[0] for e in s.ingest("hazardmesh_positions", b"VAN-08", j(position("VAN-08")))] == ["van_position"]
+
+
+def test_hazard_upsert_dedupe_order_and_roaddesk():
+    s = State(Config(), clock=Clock())
+    ev = s.ingest("hazardmesh_hazard-state", CELL.encode(), j(hazard()))
+    assert [e[0] for e in ev] == ["hazard_cell", "roaddesk_row"]
+    assert not list(schema("hazard").iter_errors(ev[0][1])), ev[0][1]
+    # the same record from hazards-ui is not sent twice
+    assert s.ingest("hazardmesh_hazards-ui", CELL.encode(), j(hazard())) == []
+    # newer record wins, older one is ignored
+    assert s.ingest("hazardmesh_hazards-ui", CELL.encode(), j(hazard("confirmed", 3, T0 + 5000)))[0][1]["state"] == "confirmed"
+    assert s.ingest("hazardmesh_hazard-state", CELL.encode(), j(hazard("suspect", 2, T0 + 1000))) == []
+    assert s.cells[CELL]["vans_confirming"] == 3
+    # severity 1 is not a road-desk row
+    ev = s.ingest("hazardmesh_hazards-ui", b"x", j(hazard(cell="8a618925a357fff", severity=1)))
+    assert [e[0] for e in ev] == ["hazard_cell"]
+    snap = s.snapshot()
+    assert [c["cell_id"] for c in snap["roaddesk"]] == [CELL]
+    assert set(snap["roaddesk"][0]) == set(st.ROADDESK_FIELDS)
+
+
+def test_tombstone_on_hazard_state_removes_cell():
+    s = State(Config(), clock=Clock())
+    s.ingest("hazardmesh_hazard-state", CELL.encode(), j(hazard("expired", 3)))
+    ev = s.ingest("hazardmesh_hazard-state", CELL.encode(), None)
+    assert ev == [("hazard_removed", {"schema_version": 1, "cell_id": CELL, "gateway_ts_ms": T0})]
+    assert CELL not in s.cells and s.snapshot()["hazards"] == []
+    assert s.ingest("hazardmesh_hazard-state", CELL.encode(), None) == []   # unknown cell: nothing
+    assert s.ingest("hazardmesh_positions", b"VAN-01", None) == []          # tombstone elsewhere: ignored
+
+
+def test_bad_records_are_counted_not_crashing():
+    s = State(Config(), clock=Clock())
+    assert s.ingest("hazardmesh_hazards-ui", b"k", b"{not json") == []
+    assert s.ingest("hazardmesh_hazards-ui", b"k", b'{"cell_id": "x", "lat": NaN}') == []
+    assert s.ingest("hazardmesh_positions", b"k", j({"vehicle_id": "VAN-01"})) == []
+    assert s.ingest("hazardmesh_advisories", b"k", b"[1,2]") == []
+    assert s.bad == 4
+
+
+def test_advisory_passthrough_matches_schema():
+    s = State(Config(), clock=Clock())
+    [(name, data)] = s.ingest("hazardmesh_advisories", b"VAN-08", j(advisory()))
+    assert name == "advisory" and not list(schema("advisory").iter_errors(data))
+
+
+def test_topic_health_from_engine_when_fresh_else_gateway_and_never_invented():
+    clock = Clock()
+    s = State(Config(), clock=clock)
+    h = s.topic_health()
+    assert h["source"] == "gateway" and h["dedupe_count"] is None and h["all_stages_on_condense"] is None
+    states = {x["stage"]: x["state"] for x in h["stages"]}
+    assert states == {"hazardmesh-sim": "unknown", "hazardmesh-engine": "unknown",
+                      "hazardmesh-advisor": "unknown", "hazardmesh-gateway": "running"}
+    assert (h["stages_running"], h["stages_total"]) == (1, 4)
+    s.ingest("hazardmesh_health", b"hazardmesh-engine", j(engine_health()))
+    s.ingest("hazardmesh_positions", b"VAN-07", j(position()))
+    h = s.topic_health()
+    assert h["source"] == "engine" and h["dlq_count"] == 19 and h["dlq_last_reason"] == "bad_type"
+    assert h["dedupe_count"] == 15 and h["stages_running"] == 3
+    rates = {t["topic"]: t["msg_per_s"] for t in h["topics"]}
+    assert rates["hazardmesh_positions"] == 30.0
+    clock.t += 20   # 20 s without news: engine health no longer used, stages go stale
+    s.ingest("hazardmesh_dlq", b"e", j({"reason": "late"}))
+    h = s.topic_health()
+    assert h["source"] == "gateway" and h["dlq_count"] == 1 and h["dlq_last_reason"] == "late"
+    assert {x["stage"]: x["state"] for x in h["stages"]}["hazardmesh-engine"] == "stale"
+    assert h["stages_running"] == 1
+
+
+def test_accuracy_vs_truth():
+    s = State(Config(), clock=Clock())
+    assert s.accuracy() is None
+    s.ingest("hazardmesh_truth", b"H1", j({"kind": "hazard_seeded", "hazard_id": "H1", "lat": 12.9514, "lon": 77.6214}))
+    s.ingest("hazardmesh_truth", b"H2", j({"kind": "hazard_seeded", "hazard_id": "H2", "lat": 12.97, "lon": 77.64}))
+    s.ingest("hazardmesh_hazard-state", b"c", j(hazard("confirmed", 3)))
+    s.ingest("hazardmesh_hazard-state", b"c", j(dict(hazard("confirmed", 3, cell="8a618925a357fff"), lat=12.93, lon=77.60)))
+    a = s.accuracy()
+    assert (a["true_positives"], a["false_positives"], a["false_negatives"]) == (1, 1, 1)
+    assert a["false_alarm_rate"] == 0.5 and a["recall"] == 0.5
+
+
+def test_memory_is_bounded_and_swept():
+    clock = Clock()
+    s = State(Config(max_vans=5, max_cells=3), clock=clock)
+    for i in range(20):
+        s.ingest("hazardmesh_positions", b"k", j(position(f"VAN-{i:03d}")))
+        s.ingest("hazardmesh_hazards-ui", b"k", j(hazard(cell=f"8a6189{i:09d}", last=T0 + i)))
+    assert len(s.vans) == 5 and len(s.cells) == 3
+    s.ingest("hazardmesh_hazards-ui", b"k", j(hazard("expired", 3, cell="8a618925a399fff", last=T0 + 99,
+                                                      expires=T0 + 1000)))
+    clock.t += 2 * 3600
+    ev = s.sweep()
+    assert len(s.vans) == 0 and "8a618925a399fff" not in s.cells
+    assert ("hazard_removed" in [e[0] for e in ev])
+
+
+@pytest.mark.skipif(not CONTRACT.exists(), reason="web-draft/CONTRACT.md not next to the repo")
+def test_field_names_match_contract():
+    text = CONTRACT.read_text()
+
+    def fields(section):
+        block = text.split(f"### `{section}`")[1].split("###")[0]
+        return [m for m in re.findall(r"^\| ([a-z_]+) \|", block, re.M) if m != "field"]
+
+    assert set(fields("hazard_cell")) == set(st.HAZARD_FIELDS) | {"gateway_ts_ms"}
+    assert set(fields("van_position")) == set(st.VAN_FIELDS) | {"gateway_ts_ms"}
+    assert set(fields("advisory")) == set(st.ADVISORY_FIELDS)
+    assert set(fields("roaddesk_row")) == set(st.ROADDESK_FIELDS)
+    s = State(Config(), clock=Clock())
+    contract_health = set(fields("topic_health"))
+    assert contract_health <= set(s.topic_health())
+    assert set(fields("snapshot")) == set(s.snapshot())
+
+
+# ---- demo inject records ------------------------------------------------------------------------
+def test_pothole_records_are_valid_raw_in_box():
+    raw = schema("raw")
+    box = json.loads((REPO / "data" / "box.json").read_text())
+    for lat, lon, _ in ROAD_POINTS:
+        assert box["min_lat"] <= lat <= box["max_lat"] and box["min_lon"] <= lon <= box["max_lon"]
+    where, recs = pothole_records(T0)
+    assert len({r["vehicle_id"] for r in recs}) == 3 and len({r["event_id"] for r in recs}) == 3
+    for r in recs:
+        assert not list(raw.iter_errors(r)), r
+        assert r["z_shock_g"] >= 0.45 and r["speed_kmh"] >= 3       # above the engine's shock threshold
+
+
+# ---- HTTP / SSE -------------------------------------------------------------------------------
+def make(**kw):
+    feed = FakeFeed()
+    sent = []
+    settings = Settings(**{"health_s": 3600, "inject_gap_s": 0.01, **kw})
+    app = create_app(Config(), settings, feed=feed, producer=lambda t, k, v: sent.append((t, k, v)))
+    return app, feed, sent
+
+
+def parse_sse(text):
+    out = []
+    for block in text.split("\n\n"):
+        ev = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line and not line.startswith(":"))
+        if "event" in ev:
+            out.append((ev["event"], json.loads(ev["data"])))
+    return out
+
+
+def push_when_connected(app, feed, records, delay=0.05):
+    def go():
+        deadline = time.time() + 5
+        while len(app.state.bc) == 0 and time.time() < deadline:
+            time.sleep(0.01)
+        time.sleep(delay)
+        for r in records:
+            feed.push(*r)
+    threading.Thread(target=go, daemon=True).start()
+
+
+def test_health_endpoint_and_cors():
+    app, feed, _ = make()
+    with TestClient(app) as c:
+        r = c.get("/health", headers={"Origin": "https://ui.example"})
+        assert r.status_code == 200 and r.json()["status"] == "ok" and r.json()["kafka"]["state"] == "ok"
+        assert r.headers["access-control-allow-origin"] == "*"
+        pre = c.options("/events", headers={"Origin": "https://ui.example", "Access-Control-Request-Method": "GET"})
+        assert pre.status_code == 200
+
+
+def test_sse_snapshot_first_then_live_events():
+    app, feed, _ = make(max_events=4)
+    with TestClient(app) as c:
+        feed.push("hazardmesh_hazard-state", CELL.encode(), j(hazard("confirmed", 3)))   # before connect
+        push_when_connected(app, feed, [("hazardmesh_positions", b"VAN-07", j(position())),
+                                        ("hazardmesh_advisories", b"VAN-08", j(advisory()))])
+        with c.stream("GET", "/events") as r:
+            assert r.headers["content-type"].startswith("text/event-stream")
+            body = "".join(r.iter_text())
+    evs = parse_sse(body)
+    assert evs[0][0] == "snapshot"
+    snap = evs[0][1]
+    assert [h["cell_id"] for h in snap["hazards"]] == [CELL] and snap["roaddesk"][0]["cell_id"] == CELL
+    assert [e[0] for e in evs[1:]] == ["van_position", "latency_sample", "advisory"]
+
+
+def test_sse_reload_gets_same_hazards():
+    app, feed, _ = make(max_events=1)
+    with TestClient(app) as c:
+        feed.push("hazardmesh_hazard-state", CELL.encode(), j(hazard("confirmed", 3)))
+        a = parse_sse(c.get("/events").text)
+        b = parse_sse(c.get("/sse").text)
+    assert a[0][1]["hazards"] == b[0][1]["hazards"] and len(a[0][1]["hazards"]) == 1
+
+
+def test_sse_keepalive_ping():
+    app, feed, _ = make(max_events=2, ping_s=0.05)
+    with TestClient(app) as c:
+        push_when_connected(app, feed, [("hazardmesh_advisories", b"VAN-08", j(advisory()))], delay=0.3)
+        body = c.get("/events").text
+    assert ": ping\n\n" in body and body.index(": ping") < body.index("event: advisory")
+
+
+def test_sse_topic_health_ticks():
+    app, feed, _ = make(max_events=3, health_s=0.05)
+    with TestClient(app) as c:
+        body = c.get("/events").text
+    evs = parse_sse(body)
+    assert [e[0] for e in evs] == ["snapshot", "topic_health", "topic_health"]
+    assert evs[1][1]["all_stages_on_condense"] is None
+
+
+def test_too_many_clients_is_503():
+    app, feed, _ = make(max_clients=0)
+    with TestClient(app) as c:
+        assert c.get("/events").status_code == 503
+
+
+def test_demo_inject():
+    app, feed, sent = make(inject_every_s=60)
+    with TestClient(app) as c:
+        assert c.post("/demo/inject", json={"scenario": "other"}).status_code == 400
+        r = c.post("/demo/inject", json={"scenario": "pothole"})
+        assert r.status_code == 202 and r.json()["accepted"] is True
+        assert c.post("/demo/inject", json={"scenario": "pothole"}).status_code == 429
+        deadline = time.time() + 2
+        while len(sent) < 3 and time.time() < deadline:
+            time.sleep(0.02)
+    assert [s[0] for s in sent] == ["hazardmesh_raw-telemetry"] * 3
+    assert [s[1] for s in sent] == ["VAN-901", "VAN-902", "VAN-903"]
+    raw = schema("raw")
+    assert all(not list(raw.iter_errors(s[2])) for s in sent)
+
+
+def test_demo_inject_without_producer_is_503():
+    app = create_app(Config(), Settings(health_s=3600), feed=FakeFeed(), producer=None)
+    with TestClient(app) as c:
+        assert c.post("/demo/inject", json={"scenario": "pothole"}).status_code == 503
+
+
+def test_port_from_portNumber(monkeypatch):
+    src = (REPO / "services" / "gateway" / "hazardmesh_gateway" / "__main__.py").read_text()
+    assert 'os.environ.get("portNumber")' in src and "8080" in src

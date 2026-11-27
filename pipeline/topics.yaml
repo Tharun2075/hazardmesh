@@ -54,9 +54,15 @@ topics:
     producer: Split Utility (route, severity >= 2)
   - name: positions
     key: vehicle_id
-    schema: schemas/raw.json
+    schema: schemas/position.json
     producer: hazardmesh-engine
   - name: advisories
     key: vehicle_id
     schema: schemas/advisory.json
     producer: hazardmesh-advisor
+    consumers: hazardmesh-gateway (SSE to the UI)
+  - name: health
+    key: stage
+    schema: schemas/health.json
+    producer: hazardmesh-engine, hazardmesh-advisor
+    consumers: hazardmesh-gateway (topic_health, stage liveness)
