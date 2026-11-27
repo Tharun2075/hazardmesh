@@ -54,6 +54,48 @@ def watermarks(c, topic: str, parts: int):
     return [c.get_watermark_offsets(TopicPartition(topic, p), timeout=10) for p in range(parts)]
 
 
+def read_range(topic: str, since_ms: int | None = None, group: str = "e2e_read", idle_s: float = 6.0,
+               timeout_s: float = 90.0) -> list[dict]:
+    """All messages of TOPIC from since_ms (broker time; else earliest) up to the end at call time.
+
+    Returns [{"key", "value", "ts_ms", "partition", "offset"}]; value is parsed JSON (None for a tombstone,
+    the raw string when it is not JSON). Used by e2e.py and score.py."""
+    import time
+    from confluent_kafka import Consumer, TopicPartition
+    topic = full(topic)
+    c = Consumer(conf({"group.id": PREFIX + group, "enable.auto.commit": False, "enable.partition.eof": False}))
+    parts = len(c.list_topics(topic, timeout=15).topics[topic].partitions)
+    wm = watermarks(c, topic, parts)
+    if since_ms is not None:
+        offs = c.offsets_for_times([TopicPartition(topic, p, since_ms) for p in range(parts)], timeout=15)
+        start = [o.offset if o.offset >= 0 else hi for o, (_lo, hi) in zip(offs, wm)]
+    else:
+        start = [lo for lo, _hi in wm]
+    c.assign([TopicPartition(topic, p, s) for p, s in enumerate(start)])
+    remaining = {p for p, (_lo, hi) in enumerate(wm) if start[p] < hi}
+    out: list[dict] = []
+    t_end, last = time.time() + timeout_s, time.time()
+    while remaining and time.time() < t_end and time.time() - last < idle_s:
+        m = c.poll(1.0)
+        if m is None or m.error():
+            continue
+        last = time.time()
+        raw = m.value()
+        val = None
+        if raw is not None:
+            txt = raw.decode("utf-8", "replace")
+            try:
+                val = json.loads(txt)
+            except ValueError:
+                val = txt
+        out.append({"key": m.key().decode() if m.key() else None, "value": val, "ts_ms": m.timestamp()[1],
+                    "partition": m.partition(), "offset": m.offset()})
+        if m.offset() >= wm[m.partition()][1] - 1:
+            remaining.discard(m.partition())
+    c.close()
+    return out
+
+
 def cmd_topics(_a) -> int:
     md = admin().list_topics(timeout=15)
     ours = sorted(t for t in md.topics if t.startswith(PREFIX))
@@ -68,7 +110,10 @@ def cmd_topics(_a) -> int:
         print(f"  {t:40s} partitions={parts} messages={n}")
     c.close()
     try:
-        groups = admin().list_consumer_groups(request_timeout=15).result()
+        adm = admin()   # keep a reference: a temporary client is destroyed before .result() returns
+        groups = adm.list_consumer_groups(request_timeout=15).result()
+        if groups.errors:
+            raise RuntimeError(groups.errors[0])
         gids = sorted(g.group_id for g in groups.valid)
         mine = [g for g in gids if g.startswith(PREFIX)]
         stray = [g for g in gids if "hazardmesh" in g and not g.startswith(PREFIX)]

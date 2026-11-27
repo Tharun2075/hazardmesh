@@ -1,0 +1,234 @@
+{
+ "run": "b089bf",
+ "utc": "20261127T202932Z",
+ "scenario": "pothole",
+ "trials": [
+  {
+   "trial": 1,
+   "street": "Tavarekere Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925c277fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 887,
+   "sse_hazard": 888,
+   "kafka_adv": 1036,
+   "sse_adv": 1037,
+   "ui_desk": 1052,
+   "ui_toast": 1038
+  },
+  {
+   "trial": 2,
+   "street": "NR Colony Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925220ffff",
+   "severity": 3,
+   "vans": 3,
+   "toast": "VAN-920: Hazard ahead 400 m, slow down",
+   "advisory": "Hazard ahead 400 m, slow down",
+   "kafka_hazard": 165,
+   "sse_hazard": 165,
+   "ui_desk": 209,
+   "sse_adv": 738,
+   "ui_toast": 739,
+   "kafka_adv": 839
+  },
+  {
+   "trial": 3,
+   "street": "80 Feet Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892ecb9ffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 400 m, slow down",
+   "toast": "VAN-920: Hazard ahead 400 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 165,
+   "ui_desk": 241,
+   "kafka_adv": 312,
+   "sse_adv": 314,
+   "ui_toast": 315
+  },
+  {
+   "trial": 4,
+   "street": "Suranjandas Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a6189252647fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 300 m, slow down",
+   "toast": "VAN-920: Hazard ahead 300 m, slow down",
+   "kafka_hazard": 165,
+   "sse_hazard": 166,
+   "ui_desk": 200,
+   "kafka_adv": 314,
+   "sse_adv": 315,
+   "ui_toast": 317
+  },
+  {
+   "trial": 5,
+   "street": "Swamy Vivekananda Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892ed497fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 256,
+   "sse_hazard": 165,
+   "ui_desk": 208,
+   "kafka_adv": 624,
+   "sse_adv": 626,
+   "ui_toast": 627
+  },
+  {
+   "trial": 6,
+   "street": "Central Street",
+   "ok": true,
+   "missing": [],
+   "cell": "8a60145b4d17fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 300 m, slow down",
+   "toast": "VAN-920: Hazard ahead 300 m, slow down",
+   "kafka_hazard": 165,
+   "sse_hazard": 166,
+   "ui_desk": 317,
+   "kafka_adv": 628,
+   "sse_adv": 629,
+   "ui_toast": 631
+  },
+  {
+   "trial": 7,
+   "street": "Sarjapura Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a6189251a77fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 165,
+   "ui_desk": 209,
+   "kafka_adv": 856,
+   "sse_adv": 856,
+   "ui_toast": 857
+  },
+  {
+   "trial": 8,
+   "street": "Silkboard Double Decker Flyover",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925c877fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 300 m, slow down",
+   "toast": "VAN-920: Hazard ahead 300 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 165,
+   "ui_desk": 304,
+   "kafka_adv": 635,
+   "sse_adv": 636,
+   "ui_toast": 638
+  },
+  {
+   "trial": 9,
+   "street": "Haralur Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892736cffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 165,
+   "sse_hazard": 166,
+   "ui_desk": 202,
+   "kafka_adv": 416,
+   "sse_adv": 417,
+   "ui_toast": 419
+  },
+  {
+   "trial": 10,
+   "street": "Wind Tunnel Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925391ffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 166,
+   "sse_hazard": 166,
+   "ui_desk": 325,
+   "kafka_adv": 629,
+   "sse_adv": 634,
+   "ui_toast": 767
+  }
+ ],
+ "summary": {
+  "kafka_hazard": {
+   "n": 10,
+   "p50": 165,
+   "p95": 887,
+   "max": 887
+  },
+  "kafka_adv": {
+   "n": 10,
+   "p50": 628,
+   "p95": 1036,
+   "max": 1036
+  },
+  "sse_hazard": {
+   "n": 10,
+   "p50": 165,
+   "p95": 888,
+   "max": 888
+  },
+  "sse_adv": {
+   "n": 10,
+   "p50": 629,
+   "p95": 1037,
+   "max": 1037
+  },
+  "ui_desk": {
+   "n": 10,
+   "p50": 209,
+   "p95": 1052,
+   "max": 1052
+  },
+  "ui_toast": {
+   "n": 10,
+   "p50": 631,
+   "p95": 1038,
+   "max": 1038
+  }
+ },
+ "stages": [
+  [
+   "hazardmesh-sim",
+   "running"
+  ],
+  [
+   "hazardmesh-engine",
+   "running"
+  ],
+  [
+   "hazardmesh-advisor",
+   "running"
+  ],
+  [
+   "hazardmesh-gateway",
+   "running"
+  ]
+ ],
+ "pass": true
+}

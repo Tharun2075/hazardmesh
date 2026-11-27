@@ -1,0 +1,2 @@
+# false positive: README placeholder "KAFKA_PASSWORD=<client password>" (no secret), verified 2026-11-27
+134ab141be18d996582ee04e3a273d767117f7d5:README.md:generic-api-key:132

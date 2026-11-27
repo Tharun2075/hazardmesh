@@ -1,0 +1,234 @@
+{
+ "run": "a4ecbd",
+ "utc": "20261127T202738Z",
+ "scenario": "pothole",
+ "trials": [
+  {
+   "trial": 1,
+   "street": "29th Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618924344ffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 889,
+   "sse_hazard": 890,
+   "kafka_adv": 1039,
+   "sse_adv": 1039,
+   "ui_desk": 1074,
+   "ui_toast": 1041
+  },
+  {
+   "trial": 2,
+   "street": "7th Cross Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892436cffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 300 m, slow down",
+   "toast": "VAN-920: Hazard ahead 300 m, slow down",
+   "kafka_hazard": 165,
+   "sse_hazard": 166,
+   "ui_desk": 224,
+   "kafka_adv": 453,
+   "sse_adv": 453,
+   "ui_toast": 454
+  },
+  {
+   "trial": 3,
+   "street": "1 A Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925c91ffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 167,
+   "ui_desk": 345,
+   "kafka_adv": 757,
+   "sse_adv": 734,
+   "ui_toast": 736
+  },
+  {
+   "trial": 4,
+   "street": "Airport Arrival Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a6189252baffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 166,
+   "ui_desk": 285,
+   "kafka_adv": 314,
+   "sse_adv": 315,
+   "ui_toast": 317
+  },
+  {
+   "trial": 5,
+   "street": "Ejipura Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925ed4ffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 166,
+   "ui_desk": 242,
+   "kafka_adv": 328,
+   "sse_adv": 314,
+   "ui_toast": 316
+  },
+  {
+   "trial": 6,
+   "street": "Suranjandas Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892ec187fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 163,
+   "sse_hazard": 166,
+   "ui_desk": 247,
+   "kafka_adv": 1077,
+   "sse_adv": 1077,
+   "ui_toast": 1079
+  },
+  {
+   "trial": 7,
+   "street": "Embassy Golf Links Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892538effff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 400 m, slow down",
+   "toast": "VAN-920: Hazard ahead 400 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 165,
+   "ui_desk": 270,
+   "kafka_adv": 314,
+   "sse_adv": 315,
+   "ui_toast": 317
+  },
+  {
+   "trial": 8,
+   "street": "27th Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a6189255317fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 165,
+   "ui_desk": 291,
+   "kafka_adv": 837,
+   "sse_adv": 838,
+   "ui_toast": 839
+  },
+  {
+   "trial": 9,
+   "street": "Murphy Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892ed68ffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 166,
+   "ui_desk": 191,
+   "kafka_adv": 943,
+   "sse_adv": 944,
+   "ui_toast": 945
+  },
+  {
+   "trial": 10,
+   "street": "Suranjandas Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892ec717fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 250 m, slow down",
+   "toast": "VAN-920: Hazard ahead 250 m, slow down",
+   "kafka_hazard": 166,
+   "sse_hazard": 167,
+   "ui_desk": 179,
+   "kafka_adv": 940,
+   "sse_adv": 941,
+   "ui_toast": 943
+  }
+ ],
+ "summary": {
+  "kafka_hazard": {
+   "n": 10,
+   "p50": 164,
+   "p95": 889,
+   "max": 889
+  },
+  "kafka_adv": {
+   "n": 10,
+   "p50": 757,
+   "p95": 1077,
+   "max": 1077
+  },
+  "sse_hazard": {
+   "n": 10,
+   "p50": 166,
+   "p95": 890,
+   "max": 890
+  },
+  "sse_adv": {
+   "n": 10,
+   "p50": 734,
+   "p95": 1077,
+   "max": 1077
+  },
+  "ui_desk": {
+   "n": 10,
+   "p50": 247,
+   "p95": 1074,
+   "max": 1074
+  },
+  "ui_toast": {
+   "n": 10,
+   "p50": 736,
+   "p95": 1079,
+   "max": 1079
+  }
+ },
+ "stages": [
+  [
+   "hazardmesh-sim",
+   "running"
+  ],
+  [
+   "hazardmesh-engine",
+   "running"
+  ],
+  [
+   "hazardmesh-advisor",
+   "running"
+  ],
+  [
+   "hazardmesh-gateway",
+   "running"
+  ]
+ ],
+ "pass": true
+}

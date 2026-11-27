@@ -1,0 +1,234 @@
+{
+ "run": "0bf97b",
+ "utc": "20261127T202835Z",
+ "scenario": "pothole",
+ "trials": [
+  {
+   "trial": 1,
+   "street": "14th Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618924254ffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 300 m, slow down",
+   "toast": "VAN-920: Hazard ahead 300 m, slow down",
+   "kafka_hazard": 165,
+   "sse_hazard": 166,
+   "kafka_adv": 313,
+   "sse_adv": 314,
+   "ui_desk": 330,
+   "ui_toast": 315
+  },
+  {
+   "trial": 2,
+   "street": "Tank Bund Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925cb07fff",
+   "severity": 3,
+   "vans": 3,
+   "toast": "VAN-920: Hazard ahead 400 m, slow down",
+   "advisory": "Hazard ahead 400 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 224,
+   "ui_desk": 265,
+   "sse_adv": 735,
+   "ui_toast": 737,
+   "kafka_adv": 864
+  },
+  {
+   "trial": 3,
+   "street": "Doctor APJ Abdul Kalam Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892eccf7fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 300 m, slow down",
+   "toast": "VAN-920: Hazard ahead 300 m, slow down",
+   "kafka_hazard": 165,
+   "sse_hazard": 167,
+   "ui_desk": 357,
+   "kafka_adv": 626,
+   "sse_adv": 627,
+   "ui_toast": 629
+  },
+  {
+   "trial": 4,
+   "street": "24th Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a6189255297fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 166,
+   "ui_desk": 197,
+   "kafka_adv": 313,
+   "sse_adv": 314,
+   "ui_toast": 316
+  },
+  {
+   "trial": 5,
+   "street": "Dr. APJ Abdul Kalam Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892e1357fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 400 m, slow down",
+   "toast": "VAN-920: Hazard ahead 400 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 176,
+   "ui_desk": 218,
+   "kafka_adv": 840,
+   "sse_adv": 842,
+   "ui_toast": 843
+  },
+  {
+   "trial": 6,
+   "street": "14th Main Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892421affff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 400 m, slow down",
+   "toast": "VAN-920: Hazard ahead 400 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 166,
+   "ui_desk": 307,
+   "kafka_adv": 907,
+   "sse_adv": 841,
+   "ui_toast": 842
+  },
+  {
+   "trial": 7,
+   "street": "Suranjandas Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925200ffff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 400 m, slow down",
+   "toast": "VAN-920: Hazard ahead 400 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 166,
+   "ui_desk": 199,
+   "kafka_adv": 1000,
+   "sse_adv": 946,
+   "ui_toast": 947
+  },
+  {
+   "trial": 8,
+   "street": "Richmond Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892ed26ffff",
+   "severity": 3,
+   "vans": 3,
+   "toast": "VAN-920: Hazard ahead 300 m, slow down",
+   "advisory": "Hazard ahead 300 m, slow down",
+   "kafka_hazard": 165,
+   "sse_hazard": 165,
+   "ui_desk": 224,
+   "sse_adv": 314,
+   "ui_toast": 316,
+   "kafka_adv": 448
+  },
+  {
+   "trial": 9,
+   "street": "5th Cross Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a618925d8d7fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 164,
+   "sse_hazard": 165,
+   "ui_desk": 334,
+   "kafka_adv": 535,
+   "sse_adv": 523,
+   "ui_toast": 525
+  },
+  {
+   "trial": 10,
+   "street": "St. John's Road",
+   "ok": true,
+   "missing": [],
+   "cell": "8a61892e9167fff",
+   "severity": 3,
+   "vans": 3,
+   "advisory": "Hazard ahead 350 m, slow down",
+   "toast": "VAN-920: Hazard ahead 350 m, slow down",
+   "kafka_hazard": 304,
+   "sse_hazard": 167,
+   "ui_desk": 344,
+   "kafka_adv": 729,
+   "sse_adv": 731,
+   "ui_toast": 732
+  }
+ ],
+ "summary": {
+  "kafka_hazard": {
+   "n": 10,
+   "p50": 164,
+   "p95": 304,
+   "max": 304
+  },
+  "kafka_adv": {
+   "n": 10,
+   "p50": 626,
+   "p95": 1000,
+   "max": 1000
+  },
+  "sse_hazard": {
+   "n": 10,
+   "p50": 166,
+   "p95": 224,
+   "max": 224
+  },
+  "sse_adv": {
+   "n": 10,
+   "p50": 627,
+   "p95": 946,
+   "max": 946
+  },
+  "ui_desk": {
+   "n": 10,
+   "p50": 265,
+   "p95": 357,
+   "max": 357
+  },
+  "ui_toast": {
+   "n": 10,
+   "p50": 629,
+   "p95": 947,
+   "max": 947
+  }
+ },
+ "stages": [
+  [
+   "hazardmesh-sim",
+   "running"
+  ],
+  [
+   "hazardmesh-engine",
+   "running"
+  ],
+  [
+   "hazardmesh-advisor",
+   "running"
+  ],
+  [
+   "hazardmesh-gateway",
+   "running"
+  ]
+ ],
+ "pass": true
+}

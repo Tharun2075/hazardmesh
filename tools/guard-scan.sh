@@ -2,7 +2,7 @@
 # guard-scan.sh: run before every push.
 #   tools/guard-scan.sh                 secrets mode: scan every tracked/untracked (not ignored) file
 #                                       for passwords, keys, tokens, IP literals and creds in URLs.
-#   tools/guard-scan.sh phrases PATH..  guardrail mode (PLAN E11): STAY-AWAY phrases must have 0 hits,
+#   tools/guard-scan.sh [phrases] PATH..  guardrail mode (PLAN E11): STAY-AWAY phrases must have 0 hits,
 #                                       each MUST-ACKNOWLEDGE set must have >= 1 hit.
 # Prints file:line and the rule name only, never the matched value. Exit 1 on any finding.
 set -uo pipefail
@@ -100,5 +100,6 @@ phrases_mode() {
 case "${1:-secrets}" in
   secrets) secrets_mode ;;
   phrases) shift; phrases_mode "$@" ;;
-  *) echo "usage: $0 [secrets | phrases PATH...]"; exit 2 ;;
+  *) if [ -e "$1" ] || [ -e "${2:-/nonexistent}" ]; then phrases_mode "$@"; else   # PLAN E11 form: guard-scan.sh PATH...
+       echo "usage: $0 [secrets | phrases PATH... | PATH...]"; exit 2; fi ;;
 esac
