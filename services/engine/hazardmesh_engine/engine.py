@@ -218,8 +218,10 @@ class Engine:
         if self.max_ts is not None and ts < self.max_ts - self.cfg.lateness_ms:
             self.counts["late"] += 1
             return self.dlq("late", rec, eid, f"{(self.max_ts - ts) // 1000} s behind the newest event", source_topic)
-        if self.max_ts is None or ts > self.max_ts:
-            self.max_ts = ts
+        # watermark never runs ahead of the wall clock: a record a few minutes early (inside the skew) is
+        # accepted but cannot make the on-time traffic after it look late
+        clamped = min(ts, self._now_ms())
+        self.max_ts = clamped if self.max_ts is None else max(self.max_ts, clamped)
         cell = h3.latlng_to_cell(rec["lat"], rec["lon"], H3_RES)
         self._out(self.cfg.t("positions"), rec["vehicle_id"], {
             "schema_version": SCHEMA_VERSION, "event_id": eid, "vehicle_id": rec["vehicle_id"],

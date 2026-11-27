@@ -224,6 +224,15 @@ def test_future_event_time_goes_to_dlq_and_keeps_watermark(eng):
     assert last_hazard(eng)["state"] == "confirmed" and len(eng.rec.on("dlq")) == 1
 
 
+def test_early_record_inside_skew_does_not_make_on_time_traffic_late(eng):
+    eng.process(fix("VAN-09", NOW + 4 * 60_000, lat=12.93, lon=77.62))  # 4 min early: accepted
+    assert eng.rec.on("dlq") == [] and len(eng.rec.on("positions")) == 1 and eng.max_ts == NOW
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):            # on time, right after it
+        eng.process(fix(vid, NOW - 5_000 + i * 1000, z=SEV2_Z))
+    assert eng.rec.on("dlq") == [] and eng.counts["late"] == 0
+    assert last_hazard(eng)["state"] == "confirmed"
+
+
 def test_far_future_record_cannot_expire_everything(streets):
     rec = Rec()
     e = Engine(Config(), rec, streets=streets, clock=lambda: (T0 + 60_000) / 1000)
