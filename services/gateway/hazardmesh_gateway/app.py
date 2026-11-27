@@ -1,12 +1,18 @@
 """hazardmesh-gateway: FastAPI. One SSE stream for the UI (web-draft/CONTRACT.md), /health, /demo/inject.
 
-GET /events (alias /sse): `snapshot` first, then live events; `: ping` every 15 s.
+GET /events (alias /sse): `snapshot` first, then live events; `: ping` every 15 s. Public and read-only by
+design (synthetic vans on OSM roads, no personal data); bounded by SSE_MAX_CLIENTS and a per-client queue
+(a client that falls behind is disconnected, its browser reconnects and gets a fresh snapshot).
+POST /demo/inject: off unless GATEWAY_DEMO_INJECT=1 (404 when off); needs X-Demo-Token == DEMO_TOKEN.
+ROOT_PATH: optional path prefix (Condense Expose HTTPs serves at https://app.condense.io/<deployment-uuid>);
+routes answer both with and without it.
 State lives in memory, bounded; after a restart it is rebuilt from the compacted hazard-state topic.
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
 import os
@@ -21,7 +27,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .demo import RateLimit, pothole_records
+from .demo import DEMO_VANS, RateLimit, pothole_records, raw_validator
 from .state import Config, State
 
 log = logging.getLogger("hazardmesh.gateway")
@@ -32,24 +38,43 @@ class Settings:
     ping_s: float = 15.0
     health_s: float = 1.0
     accuracy_s: float = 10.0
-    queue_max: int = 1_000          # per client; when full the oldest event is dropped
-    max_clients: int = 200
-    cors_origins: list = field(default_factory=lambda: ["*"])
-    inject_enabled: bool = True
-    inject_every_s: float = 10.0
-    inject_gap_s: float = 2.5       # time between the three demo vans
+    queue_max: int = 1_000          # per client; a client whose queue is full is disconnected
+    max_clients: int = 50
+    cors_origins: list = field(default_factory=lambda: ["*"])   # "*" is for local dev; set ALLOWED_ORIGINS when deployed
+    inject_enabled: bool = False
+    demo_token: str = ""
+    inject_every_s: float = 1.0
+    inject_max_records: int = 50
+    inject_gap_s: float = 2.5       # time between the three demo vans of the "pothole" scenario
     static_dir: str = ""
+    root_path: str = ""
     max_events: int | None = None   # tests only: end each stream after this many events
 
     @classmethod
     def from_env(cls, env=None) -> "Settings":
         e = (env if env is not None else os.environ).get
         return cls(ping_s=float(e("GATEWAY_PING_S", 15)), queue_max=int(e("GATEWAY_QUEUE_MAX", 1000)),
-                   max_clients=int(e("GATEWAY_MAX_CLIENTS", 200)),
-                   cors_origins=[o.strip() for o in e("GATEWAY_CORS_ORIGINS", "*").split(",") if o.strip()],
-                   inject_enabled=e("GATEWAY_DEMO_INJECT", "1") == "1",
-                   inject_every_s=float(e("GATEWAY_INJECT_EVERY_S", 10)),
-                   static_dir=e("GATEWAY_STATIC_DIR", ""))
+                   max_clients=int(e("SSE_MAX_CLIENTS", 50)),
+                   cors_origins=[o.strip() for o in e("ALLOWED_ORIGINS", "*").split(",") if o.strip()],
+                   inject_enabled=e("GATEWAY_DEMO_INJECT", "0") == "1", demo_token=e("DEMO_TOKEN", ""),
+                   inject_every_s=float(e("GATEWAY_INJECT_EVERY_S", 1)),
+                   static_dir=e("GATEWAY_STATIC_DIR", ""), root_path=e("ROOT_PATH", "").rstrip("/"))
+
+
+DROP = ("__drop__", None)   # put in a client's queue when it fell behind: its stream ends
+
+
+class StripPrefix:
+    """ASGI middleware: /<prefix>/x -> /x, so routes work whether or not the proxy strips the prefix."""
+
+    def __init__(self, app, prefix: str):
+        self.app, self.prefix = app, "/" + prefix.strip("/") if prefix.strip("/") else ""
+
+    async def __call__(self, scope, receive, send):
+        p = scope.get("path", "")
+        if self.prefix and scope["type"] in ("http", "websocket") and (p == self.prefix or p.startswith(self.prefix + "/")):
+            scope = dict(scope, path=p[len(self.prefix):] or "/")
+        await self.app(scope, receive, send)
 
 
 def sse(event: str, data: dict) -> str:
@@ -63,7 +88,7 @@ class Broadcaster:
         self.queue_max, self.max_clients = queue_max, max_clients
         self.subs: dict[asyncio.Queue, asyncio.AbstractEventLoop] = {}
         self.lock = threading.Lock()
-        self.dropped = 0
+        self.dropped = 0              # clients disconnected because they fell behind
 
     def add(self) -> asyncio.Queue | None:
         with self.lock:
@@ -78,10 +103,17 @@ class Broadcaster:
             self.subs.pop(q, None)
 
     def _offer(self, q: asyncio.Queue, events: list) -> None:
-        for ev in events:
-            if q.full():
+        with self.lock:
+            if q not in self.subs:
+                return
+        if q.qsize() + len(events) > self.queue_max:   # slow client: drop it instead of growing memory
+            while not q.empty():
                 q.get_nowait()
-                self.dropped += 1
+            q.put_nowait(DROP)
+            self.remove(q)
+            self.dropped += 1
+            return
+        for ev in events:
             q.put_nowait(ev)
 
     def publish(self, events: list) -> None:
@@ -147,7 +179,9 @@ def create_app(cfg: Config | None = None, settings: Settings | None = None, feed
 
     app = FastAPI(title="hazardmesh-gateway", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "OPTIONS"],
-                       allow_headers=["content-type"], max_age=3600)
+                       allow_headers=["content-type", "x-demo-token"], max_age=3600)
+    if settings.root_path:
+        app.add_middleware(StripPrefix, prefix=settings.root_path)
     app.state.hub, app.state.state, app.state.bc, app.state.settings = hub, state, bc, settings
 
     async def events(request: Request):
@@ -164,6 +198,8 @@ def create_app(cfg: Config | None = None, settings: Settings | None = None, feed
                 while settings.max_events is None or sent < settings.max_events:
                     try:
                         name, data = await asyncio.wait_for(q.get(), timeout=max(0.0, next_ping - loop.time()))
+                        if (name, data) == DROP:
+                            return
                         yield sse(name, data)
                         sent += 1
                     except asyncio.TimeoutError:
@@ -186,32 +222,59 @@ def create_app(cfg: Config | None = None, settings: Settings | None = None, feed
         h = state.last_health or {}
         return {"status": "ok", "service": "hazardmesh-gateway", "server_ts_ms": state.now_ms(),
                 "kafka": feed.status.as_dict() if feed is not None else {"state": "off"},
-                "clients": len(bc), "events_dropped": bc.dropped, "vans": len(state.vans), "cells": len(state.cells),
+                "clients": len(bc), "clients_dropped": bc.dropped, "vans": len(state.vans), "cells": len(state.cells),
                 "bad_records": state.bad, "stages": h.get("stages", state.stage_states())}
 
-    @app.post("/demo/inject", status_code=202)
+    validate_raw = raw_validator()
+
     async def inject(request: Request):
+        if not settings.inject_enabled:
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        if not settings.demo_token or producer is None:
+            return JSONResponse({"error": "demo inject is not configured"}, status_code=503)
+        token = request.headers.get("x-demo-token", "")
+        if not hmac.compare_digest(token.encode(), settings.demo_token.encode()):
+            return JSONResponse({"error": "bad demo token"}, status_code=401)
+        raw = await request.body()
+        if len(raw) > 64_000:
+            return JSONResponse({"error": "body too large"}, status_code=413)
         try:
-            body = await request.json()
+            body = json.loads(raw)
         except ValueError:
             body = None
-        if not isinstance(body, dict) or body.get("scenario") != "pothole":
-            return JSONResponse({"error": 'body must be {"scenario": "pothole"}'}, status_code=400)
-        if not settings.inject_enabled or producer is None:
-            return JSONResponse({"error": "demo inject is off"}, status_code=503)
+        if isinstance(body, dict) and "records" in body:
+            recs = body["records"]
+            if not isinstance(recs, list) or not 1 <= len(recs) <= settings.inject_max_records:
+                return JSONResponse({"error": f"records: 1..{settings.inject_max_records} items"}, status_code=422)
+            for i, r in enumerate(recs):
+                errs = [e.message for e in validate_raw.iter_errors(r)]
+                if errs:
+                    return JSONResponse({"error": f"records[{i}] is not schemas/raw.json: {errs[0]}"}, status_code=422)
+                if r["vehicle_id"] not in DEMO_VANS:
+                    return JSONResponse({"error": f"records[{i}]: vehicle_id must be one of {list(DEMO_VANS)}"},
+                                        status_code=422)
+            where, gap = {"vehicles": sorted({r["vehicle_id"] for r in recs})}, 0.0
+        elif isinstance(body, dict) and body.get("scenario") == "pothole":
+            where, recs = pothole_records(int(clock() * 1000), random.Random())
+            gap = settings.inject_gap_s
+        else:
+            return JSONResponse({"error": 'body must be {"scenario": "pothole"} or {"records": [...]}'}, status_code=400)
         if not limiter.allow():
             return JSONResponse({"error": f"one inject per {settings.inject_every_s:g} s"}, status_code=429)
-        where, recs = pothole_records(int(clock() * 1000), random.Random())
+        stamp = "records" not in body
 
         async def send_staggered():
             for i, r in enumerate(recs):
-                if i:
-                    await asyncio.sleep(settings.inject_gap_s)
-                r["event_ts_ms"] = int(clock() * 1000)
+                if i and gap:
+                    await asyncio.sleep(gap)
+                if stamp:
+                    r["event_ts_ms"] = int(clock() * 1000)
                 producer(cfg.t("raw-telemetry"), r["vehicle_id"], r)
 
         app.state.last_inject = asyncio.create_task(send_staggered())
-        return {"accepted": True, "scenario": "pothole", **where}
+        return JSONResponse({"accepted": True, "records": len(recs), **where}, status_code=202)
+
+    app.add_api_route("/demo/inject", inject, methods=["POST"], include_in_schema=settings.inject_enabled)
 
     if settings.static_dir and Path(settings.static_dir).is_dir():   # optional: serve the UI build
         from fastapi.staticfiles import StaticFiles

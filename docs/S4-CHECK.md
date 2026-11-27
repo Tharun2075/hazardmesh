@@ -14,6 +14,12 @@
   records valid raw in the box; HTTP via TestClient + FakeFeed: `/health`, CORS preflight, SSE
   snapshot first then live events, reload gets the same hazards, `: ping`, topic_health ticks,
   503 when too many clients, `/demo/inject` 400 / 202 / 429 / 503.
+- Security round (coordinator review, same day): gateway tests now 25 passed. Added: inject off by default -> 404 and
+  not in OpenAPI; wrong or missing `X-Demo-Token` -> 401 (hmac.compare_digest vs `DEMO_TOKEN`; empty token -> 503);
+  `{"records":[...]}` only VAN-901..903, 1..50 records, each valid `schemas/raw.json` -> else 422; ~1 call/s -> 429;
+  `ALLOWED_ORIGINS` (other origins get no CORS header); `SSE_MAX_CLIENTS` default 50 -> 503 above; a client whose
+  bounded queue fills is disconnected (not buffered); `ROOT_PATH` prefix: `/<uuid>/health` and `/<uuid>/events` work,
+  unprefixed routes still work, a wrong prefix is 404. Bundled `raw.schema.json` equals `schemas/raw.json` (test).
 - `cd services/engine && pytest -q`: 36 passed (unchanged, run as a regression check).
 - `docker build services/advisor` and `services/gateway`: OK. Gateway container with `portNumber=9099`
   answered `/health` on 9099 (Kafka unreachable on purpose: `"kafka":{"state":"starting"}`, no crash).
@@ -55,6 +61,11 @@ hazard_cell 3, roaddesk_row 2, advisory 3, accuracy_stats 2.
   `bad_json`, `future_ts`; `dlq_count` / `dedupe_count` / `all_stages_on_condense` may be null (unknown);
   new `stages` list and `source` in topic_health; new `hazard_removed` event.
 
+## Public by design
+`/events`, `/sse` and `/health` stay public and read-only: judges must open the dashboard without a login, and all
+data is synthetic vans on OSM roads (no personal data). Abuse limits: `SSE_MAX_CLIENTS`, bounded per-client queues,
+`ALLOWED_ORIGINS` set to the UI origin when deployed. The only write route (`/demo/inject`) is off by default and token-gated.
+
 ## Open issues
 1. Engine health not yet seen live: the running engine had its health topic off, so topic_health used the
    gateway fallback (`dedupe_count` null). Rerun once the engine runs with `ENGINE_HEALTH_TOPIC=health`.
@@ -63,8 +74,11 @@ hazard_cell 3, roaddesk_row 2, advisory 3, accuracy_stats 2.
    (or a per-stage runtime flag in health.json) is needed before it can be true.
 4. Accuracy: truth is read from the start of `hazardmesh_truth`, so seeds from every sim run in the last
    day count; match radius 150 m. Live it showed tp 4 / fp 0 / fn 0, not yet cross-checked (S5).
-5. `/demo/inject` tested offline only; live it writes 3 raw records that the engine turns into a real
+5. `/demo/inject` tested offline only (and now off by default); live it writes 3 raw records that the engine turns into a real
    (synthetic) confirmed cell on the compacted state topic. Prove it at deploy time.
 6. Condense "Expose HTTPs" public URL format is still unproven (DEPLOY-RECIPE); deploy is the next step.
 7. Synthetic rows left on Kafka from this test: 1 hazard on hazards-ui (1-day retention), 6 VAN-801
    positions, VAN-801 advisories; the hazard-state cell was tombstoned.
+8. UI `web-draft/src/source.ts` builds the inject URL with `new URL('/demo/inject', url)`: that drops a path prefix
+   and sends no `X-Demo-Token`. The UI owner must follow the updated CONTRACT.md line (relative URL, token asked at click).
+   The SSE URL itself is fine if `VITE_SSE_URL` is the full prefixed URL.

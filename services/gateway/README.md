@@ -9,7 +9,7 @@ Server-Sent Events stream, exactly as in the UI contract (`web-draft/CONTRACT.md
 - `GET /health`: Kafka feed state, clients, counts, per-stage liveness.
 - `POST /demo/inject` `{"scenario": "pothole"}` -> 202: three synthetic vans (VAN-901..903) report a
   shock at one road point 2.5 s apart on `<prefix>raw-telemetry`; the engine shows 1/3 -> 3/3. One per 10 s (else 429).
-- CORS on (`GATEWAY_CORS_ORIGINS`, default `*`). Port from `portNumber` (set by Condense "Expose HTTPs"), else `PORT`, else 8080.
+- CORS from `ALLOWED_ORIGINS` (comma list; default `*` is for local dev only, set the UI origin when deployed). Port from `portNumber` (set by Condense "Expose HTTPs"), else `PORT`, else 8080.
 
 Kafka: `<prefix>hazard-state` and `<prefix>truth` are read from the start (a fresh browser and a
 restarted gateway get the compacted state); `hazards-ui`, `roaddesk-queue`, `positions`, `advisories`,
@@ -23,11 +23,22 @@ from what the gateway itself receives (`source` says which). Stages are `running
 `stale` after 15 s of silence, `unknown` if never seen. `all_stages_on_condense` is `null`: Kafka cannot tell.
 
 Env: `KAFKA_BOOTSTRAP`, `KAFKA_USER`, `KAFKA_PASSWORD`, `TOPIC_PREFIX` (default `hazardmesh_`), `portNumber`.
-Optional: `GATEWAY_CORS_ORIGINS`, `GATEWAY_PING_S` (15), `GATEWAY_DEMO_INJECT` (1), `GATEWAY_INJECT_EVERY_S` (10),
-`GATEWAY_STAGES`, `GATEWAY_STAGE_FRESH_S` (15), `GATEWAY_MAX_CLIENTS` (200), `GATEWAY_STATIC_DIR` (serve a UI build at `/`).
+Optional: `ALLOWED_ORIGINS` (`*`), `ROOT_PATH` (path prefix, e.g. `/<deployment-uuid>`; routes answer with and without it),
+`SSE_MAX_CLIENTS` (50, 503 above), `GATEWAY_PING_S` (15), `GATEWAY_DEMO_INJECT` (0 = off, route answers 404),
+`DEMO_TOKEN` (required when inject is on; send it as `X-Demo-Token`), `GATEWAY_INJECT_EVERY_S` (1),
+`GATEWAY_STAGES`, `GATEWAY_STAGE_FRESH_S` (15), `GATEWAY_STATIC_DIR` (serve a UI build at `/`).
 
 ```
 pip install -r requirements.txt -r requirements-test.txt && pytest          # no network (TestClient + fake feed)
 portNumber=8080 python -m hazardmesh_gateway                                # live, env creds
 curl -N localhost:8080/events
 ```
+
+## Security
+- `/events`, `/sse`, `/health` are public and read-only on purpose: judges open the dashboard without a login,
+  and all data is synthetic vans on OSM roads (no personal data). Limits: `SSE_MAX_CLIENTS`, and a bounded
+  per-client queue (a client that falls behind is disconnected; the browser reconnects and gets a fresh snapshot).
+- `POST /demo/inject` is off by default (404, not in OpenAPI). On: header `X-Demo-Token` must equal `DEMO_TOKEN`
+  (constant-time compare; empty token = refused, 503). Body `{"scenario":"pothole"}` or `{"records":[...]}`:
+  1..50 records, each valid `schemas/raw.json` (copy bundled as `raw.schema.json`, a test keeps them equal),
+  `vehicle_id` only VAN-901..903 (else 422); about 1 call per second (429).

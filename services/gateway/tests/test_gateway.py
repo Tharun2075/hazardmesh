@@ -1,4 +1,5 @@
 """Gateway logic and HTTP/SSE, no network: State with fake records, FastAPI TestClient with a FakeFeed."""
+import asyncio
 import json
 import pathlib
 import re
@@ -282,31 +283,126 @@ def test_sse_topic_health_ticks():
 
 
 def test_too_many_clients_is_503():
-    app, feed, _ = make(max_clients=0)
+    app, feed, _ = make(max_clients=1, max_events=10_000)
     with TestClient(app) as c:
-        assert c.get("/events").status_code == 503
+        held = app.state.bc                   # occupy the one slot directly, as a connected client would
+        loop = asyncio.new_event_loop()
+        try:
+            q = loop.run_until_complete(_add(held))
+            assert len(app.state.bc) == 1
+            assert c.get("/events").status_code == 503
+            held.remove(q)
+        finally:
+            loop.close()
 
 
-def test_demo_inject():
-    app, feed, sent = make(inject_every_s=60)
+async def _add(bc):
+    return bc.add()
+
+
+TOKEN = {"X-Demo-Token": "s3cret-demo"}
+
+
+def make_inject(**kw):
+    return make(inject_enabled=True, demo_token="s3cret-demo", **kw)
+
+
+def wait_sent(sent, n):
+    deadline = time.time() + 2
+    while len(sent) < n and time.time() < deadline:
+        time.sleep(0.02)
+
+
+def test_demo_inject_scenario():
+    app, feed, sent = make_inject(inject_every_s=60)
     with TestClient(app) as c:
-        assert c.post("/demo/inject", json={"scenario": "other"}).status_code == 400
-        r = c.post("/demo/inject", json={"scenario": "pothole"})
+        assert c.post("/demo/inject", json={"scenario": "other"}, headers=TOKEN).status_code == 400
+        r = c.post("/demo/inject", json={"scenario": "pothole"}, headers=TOKEN)
         assert r.status_code == 202 and r.json()["accepted"] is True
-        assert c.post("/demo/inject", json={"scenario": "pothole"}).status_code == 429
-        deadline = time.time() + 2
-        while len(sent) < 3 and time.time() < deadline:
-            time.sleep(0.02)
+        assert c.post("/demo/inject", json={"scenario": "pothole"}, headers=TOKEN).status_code == 429
+        wait_sent(sent, 3)
     assert [s[0] for s in sent] == ["hazardmesh_raw-telemetry"] * 3
     assert [s[1] for s in sent] == ["VAN-901", "VAN-902", "VAN-903"]
     raw = schema("raw")
     assert all(not list(raw.iter_errors(s[2])) for s in sent)
 
 
-def test_demo_inject_without_producer_is_503():
-    app = create_app(Config(), Settings(health_s=3600), feed=FakeFeed(), producer=None)
+def test_demo_inject_off_by_default_is_404_and_not_advertised():
+    app = create_app(Config(), Settings(health_s=3600), feed=FakeFeed(), producer=lambda *a: None)
     with TestClient(app) as c:
-        assert c.post("/demo/inject", json={"scenario": "pothole"}).status_code == 503
+        assert c.post("/demo/inject", json={"scenario": "pothole"}, headers=TOKEN).status_code == 404
+        assert "/demo/inject" not in c.get("/openapi.json").json()["paths"]
+    assert Settings.from_env({}).inject_enabled is False and Settings.from_env({}).max_clients == 50
+
+
+def test_demo_inject_token_wrong_missing_or_unset():
+    app, feed, sent = make_inject()
+    with TestClient(app) as c:
+        assert c.post("/demo/inject", json={"scenario": "pothole"}).status_code == 401
+        assert c.post("/demo/inject", json={"scenario": "pothole"}, headers={"X-Demo-Token": "nope"}).status_code == 401
+    app, feed, sent = make(inject_enabled=True, demo_token="")      # on but no DEMO_TOKEN: refused
+    with TestClient(app) as c:
+        assert c.post("/demo/inject", json={"scenario": "pothole"}, headers={"X-Demo-Token": ""}).status_code == 503
+    app = create_app(Config(), Settings(health_s=3600, inject_enabled=True, demo_token="s3cret-demo"),
+                     feed=FakeFeed(), producer=None)
+    with TestClient(app) as c:
+        assert c.post("/demo/inject", json={"scenario": "pothole"}, headers=TOKEN).status_code == 503
+    assert sent == []
+
+
+def test_demo_inject_records_demo_ids_only_schema_and_cap():
+    app, feed, sent = make_inject(inject_every_s=0)
+    _, recs = pothole_records(T0)
+    with TestClient(app) as c:
+        bad_id = dict(recs[0], vehicle_id="VAN-07")
+        assert c.post("/demo/inject", json={"records": [bad_id]}, headers=TOKEN).status_code == 422
+        bad_schema = {k: v for k, v in recs[0].items() if k != "lat"}
+        assert c.post("/demo/inject", json={"records": [bad_schema]}, headers=TOKEN).status_code == 422
+        assert c.post("/demo/inject", json={"records": [recs[0]] * 51}, headers=TOKEN).status_code == 422
+        assert c.post("/demo/inject", json={"records": []}, headers=TOKEN).status_code == 422
+        assert sent == []
+        r = c.post("/demo/inject", json={"records": recs}, headers=TOKEN)
+        assert r.status_code == 202 and r.json()["records"] == 3
+        wait_sent(sent, 3)
+    assert [s[2] for s in sent] == recs
+
+
+def test_bundled_raw_schema_equals_repo_schema():
+    pkg = REPO / "services" / "gateway" / "hazardmesh_gateway" / "raw.schema.json"
+    assert json.loads(pkg.read_text()) == json.loads((REPO / "schemas" / "raw.json").read_text())
+
+
+def test_allowed_origins_from_env():
+    s = Settings.from_env({"ALLOWED_ORIGINS": "https://a.example, https://b.example"})
+    assert s.cors_origins == ["https://a.example", "https://b.example"]
+    app = create_app(Config(), s, feed=FakeFeed())
+    with TestClient(app) as c:
+        assert c.get("/health", headers={"Origin": "https://a.example"}).headers["access-control-allow-origin"] == "https://a.example"
+        assert "access-control-allow-origin" not in c.get("/health", headers={"Origin": "https://evil.example"}).headers
+
+
+def test_slow_client_is_dropped_not_buffered():
+    from hazardmesh_gateway.app import DROP, Broadcaster
+
+    async def go():
+        bc = Broadcaster(queue_max=3, max_clients=5)
+        q = bc.add()
+        for _ in range(5):
+            bc.publish([("van_position", {"i": 1})])
+        await asyncio.sleep(0.01)
+        return bc, q
+    bc, q = asyncio.run(go())
+    assert len(bc) == 0 and bc.dropped == 1 and q.qsize() == 1 and q.get_nowait() == DROP
+
+
+def test_root_path_prefix():
+    app, feed, _ = make(root_path="/3f9c-deploy-uuid", max_events=1)
+    with TestClient(app) as c:
+        assert c.get("/3f9c-deploy-uuid/health").json()["status"] == "ok"
+        assert c.get("/health").status_code == 200
+        assert parse_sse(c.get("/3f9c-deploy-uuid/events").text)[0][0] == "snapshot"
+        assert c.get("/other-prefix/health").status_code == 404
+    assert Settings.from_env({"ROOT_PATH": "/x/"}).root_path == "/x"
 
 
 def test_port_from_portNumber(monkeypatch):

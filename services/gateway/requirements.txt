@@ -1,3 +1,4 @@
 confluent-kafka==2.16.2
 fastapi==0.165.0
 uvicorn==0.54.0
+jsonschema==4.26.0

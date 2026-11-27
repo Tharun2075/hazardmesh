@@ -3,9 +3,11 @@ on <prefix>raw-telemetry (schemas/raw.json). The engine then shows the cell 1/3 
 Synthetic data only; vehicle ids VAN-901..903 are reserved for the demo."""
 from __future__ import annotations
 
+import json
 import random
 import time
 import uuid
+from pathlib import Path
 
 # Points on named roads inside the validation box (data/osm-segments-blr.csv, (c) OpenStreetMap contributors, ODbL).
 ROAD_POINTS = [
@@ -46,3 +48,10 @@ class RateLimit:
             return False
         self.last = now
         return True
+
+
+def raw_validator():
+    """Validator for schemas/raw.json (a copy ships in the package; a test keeps the two equal)."""
+    from jsonschema.validators import validator_for
+    sch = json.loads((Path(__file__).with_name("raw.schema.json")).read_text())
+    return validator_for(sch)(sch)

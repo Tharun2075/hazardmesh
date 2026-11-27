@@ -10,5 +10,5 @@ RUN chmod -R a+rX /app && useradd --uid 10001 --no-create-home gateway
 USER gateway
 EXPOSE 8080
 # Settings come from env only: KAFKA_BOOTSTRAP, KAFKA_USER, KAFKA_PASSWORD, TOPIC_PREFIX, portNumber (Condense sets it),
-# and optional GATEWAY_CORS_ORIGINS, GATEWAY_PING_S, GATEWAY_DEMO_INJECT, GATEWAY_STAGES, GATEWAY_STATIC_DIR.
+# and optional ALLOWED_ORIGINS, ROOT_PATH, SSE_MAX_CLIENTS, GATEWAY_DEMO_INJECT + DEMO_TOKEN, GATEWAY_STAGES, GATEWAY_STATIC_DIR.
 ENTRYPOINT ["python", "-m", "hazardmesh_gateway"]
