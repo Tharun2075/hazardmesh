@@ -146,10 +146,10 @@ def test_vendored_road_data_matches_repo_copy():
     assert sha(REPO / "data" / "box.json") == sha(SIM_DIR / "data" / "box.json")
 
 
-def test_topics_yaml_has_the_12_prefixed_topics():
+def test_topics_yaml_has_the_13_prefixed_topics():
     d = yaml.safe_load((REPO / "pipeline" / "topics.yaml").read_text())
     names = [t["name"] for t in d["topics"]]
-    assert len(names) == len(set(names)) == 12   # S4 added the health topic
+    assert len(names) == len(set(names)) == 13   # S4 added health, then bg-telemetry (Library Data Simulator)
     assert d["prefix_default"] == "hazardmesh_"
     assert {"raw-telemetry", "truth", "dlq", "hazard-state", "health"} <= set(names)
     state = next(t for t in d["topics"] if t["name"] == "hazard-state")
