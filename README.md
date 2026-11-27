@@ -20,10 +20,10 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 
 ## Architecture
 
-![Architecture: simulator, Kafka topics, engine, advisor and gateway on Condense, then the browser](docs/architecture.svg)
+![Architecture: simulator, Kafka topics, engine, advisor, gateway and archiver on Condense, then the browser and MongoDB Atlas](docs/architecture.svg)
 
-Four custom apps run as nodes in our Condense workspace pipeline. They talk to each other only through
-Kafka topics with the team prefix `hazardmesh_`:
+Five custom apps and one Library node run in our Condense workspace pipeline. The apps talk to each
+other only through Kafka topics with the team prefix `hazardmesh_`:
 
 | Condense node | Type | Reads | Writes |
 |---|---|---|---|
@@ -31,6 +31,14 @@ Kafka topics with the team prefix `hazardmesh_`:
 | `hazardmesh-engine` | Transform | `raw-telemetry`, `hazard-state` (on start) | `dlq`, `positions`, `hazards`, `hazard-state` (compacted), `hazards-ui`, `roaddesk-queue`, `health` |
 | `hazardmesh-advisor` | Transform | `hazard-state`, `hazards-ui`, `positions` | `advisories`, `health` |
 | `hazardmesh-gateway` | Output Connector, Expose HTTPs Server | `positions`, `hazard-state`, `hazards-ui`, `roaddesk-queue`, `advisories`, `health`, `dlq`, `truth` | one Server-Sent Events stream, the dashboard, `/health` |
+| `hazardmesh-archiver` | Output Connector | `roaddesk-queue`, `hazard-state` | MongoDB Atlas (free M0): collections `roaddesk` and `hazard_state`, one document per cell |
+| `hazardmesh-bg-sim` | Library: Data Simulator | (none) | `bg-telemetry` (1 message per 2 s; background load, nothing reads it) |
+
+The archiver makes the road-desk queue durable: a conditional upsert per cell (only a same or newer
+`event_ts_ms` replaces a document), a tombstone on `hazard-state` deletes the document, and Kafka
+offsets are committed after the Mongo write, so a replay changes nothing. We chose Atlas for its free
+tier and the per-cell document shape. The Library NATS to MongoDB connector was skipped: it needs an
+external NATS JetStream server and only appends, with no upsert per cell.
 
 What happens to one record:
 1. **Validate**: fields and types against `schemas/raw.json`, inside the Bengaluru box, speed 0 to 150 km/h.
@@ -56,6 +64,7 @@ Expose HTTPs, canvas, logs and observability): [docs/CONDENSE.md](docs/CONDENSE.
 - `services/engine/` validate, DLQ, dedupe, watermark, H3 window, 3-van confirm, TTL, routing (Transform)
 - `services/advisor/` positions x confirmed hazards -> advisories (Transform)
 - `services/gateway/` FastAPI: Kafka -> one SSE stream, serves the dashboard, `/health` (Output Connector)
+- `services/archiver/` road-desk queue and hazard state -> MongoDB Atlas, upsert per cell (Output Connector)
 - `web/` the dashboard (Vite + TypeScript, MapLibre GL, deck.gl, h3-js); contract in `web/CONTRACT.md`
 - `schemas/` JSON Schemas (draft 2020-12) for every topic; `samples/good` and `samples/bad` test records
 - `pipeline/topics.yaml` every topic, key, schema, producer and config (prefix from `TOPIC_PREFIX`)
@@ -97,6 +106,7 @@ Per service (all optional; defaults are in each service README):
 | engine | `ENGINE_OFFSET_RESET`, `ENGINE_SHOCK_G`, `ENGINE_VANS_REQUIRED`, `ENGINE_WINDOW_S`, `ENGINE_LATENESS_S`, `ENGINE_CATCHUP_LATENESS_S`, `ENGINE_FUTURE_SKEW_S`, `ENGINE_TTL_S`, `ENGINE_PURGE_S`, `ENGINE_SNAP_M`, `ENGINE_RESTORE`, `ENGINE_HEALTH_TOPIC`, `ENGINE_HEALTH_S`, `ENGINE_HEALTH_WINDOW_S`, `ENGINE_DATA_DIR`, `ENGINE_STDIN` |
 | advisor | `ADVISOR_RADIUS_M`, `ADVISOR_MIN_M`, `ADVISOR_CONE_DEG`, `ADVISOR_VALID_S`, `ADVISOR_REPEAT_S`, `ADVISOR_HEALTH_TOPIC`, `ADVISOR_HEALTH_S` |
 | gateway | `portNumber` (set by Condense Expose HTTPs), `PORT`, `ROOT_PATH`, `ALLOWED_ORIGINS`, `SSE_MAX_CLIENTS`, `GATEWAY_PING_S`, `GATEWAY_STAGES`, `GATEWAY_STAGE_FRESH_S`, `GATEWAY_STATIC_DIR`, `GATEWAY_DEMO_INJECT`, `DEMO_TOKEN`, `GATEWAY_INJECT_EVERY_S` |
+| archiver | `MONGO_HOST`, `MONGO_USER`, `MONGO_PASSWORD` (Password type on Condense), `MONGO_DB` (the four Condense settings; or `MONGO_URI` as a whole); optional `ARCHIVER_ROADDESK_COLLECTION`, `ARCHIVER_STATE_COLLECTION`, `ARCHIVER_BATCH_MAX`, `ARCHIVER_FLUSH_S` |
 | web (build time) | `VITE_SSE_URL` (dev server only) |
 | tools | `GATEWAY_URL`, `DEMO_TOKEN` (`tools/demo_inject.py`) |
 
@@ -143,18 +153,22 @@ For a plain local Kafka without SASL set `KAFKA_SECURITY_PROTOCOL=PLAINTEXT`.
 
 ### C. On Condense
 The full click path is in [docs/CONDENSE.md](docs/CONDENSE.md). In short, for each of sim, engine,
-advisor and gateway:
+advisor, gateway and archiver:
 1. Create topics once with `tools/kafka-check.sh create` (all names start with `hazardmesh_`).
 2. Applications > Create Application (Python). Upload the service folder as a tarball (for the gateway,
    the output of `tools/bundle_gateway.sh`), unpack it with the Dockerfile at the workspace root, and
    make the files readable (`chmod -R a+rX .`).
 3. Add the environment variables above (the password as type Password, no default). For the gateway,
    turn on Expose HTTPs Server first.
-4. Publish Application (sim as Input Connector, engine and advisor as Transform, gateway as Output
-   Connector). Condense builds the image from the Dockerfile.
+4. Publish Application (sim as Input Connector, engine and advisor as Transform, gateway and archiver
+   as Output Connector). Condense builds the image from the Dockerfile.
 5. Deploy with the env values; the node appears on the Pipelines canvas and starts Running.
 6. The gateway's public URL is on its Connector Details > Environment Variables > Ingress Path.
    Open it with a trailing slash.
+7. The archiver also needs a MongoDB Atlas free M0 cluster (outside Condense) and the four `MONGO_*`
+   variables, the password as type Password.
+8. Optional background load: add the Library Data Simulator (telematics, interval 2000 ms) as a node
+   writing to `bg-telemetry`.
 
 Demo inject (optional, off by default): with `GATEWAY_DEMO_INJECT=1` and a `DEMO_TOKEN` on the gateway,
 `GATEWAY_URL=<DEMO_URL> DEMO_TOKEN=<token> python3 tools/demo_inject.py` makes three synthetic demo
@@ -164,7 +178,7 @@ calls this route and holds no token.
 ## Tests
 No network is needed; Kafka is faked.
 ```
-for s in sim engine advisor gateway; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
+for s in sim engine advisor gateway archiver; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
 python tools/validate_schemas.py samples/good/*.json samples/bad/*.json    # good valid, every bad rejected
 cd web && npm ci && npm run build                                         # tsc --noEmit + vite build
 tools/guard-scan.sh                                                       # no secrets, keys or IP literals
@@ -178,7 +192,8 @@ Recorded results: [docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](d
   synthetic vans on real OpenStreetMap roads in Bengaluru. The van display in the dashboard shows what
   an in-van screen would show; there is no real van and no driver app.
 - **Real**: the streaming pipeline. Every stage runs as a deployed app on Condense, on the event's Kafka
-  cluster, and the dashboard reads the live stream.
+  cluster, and the dashboard reads the live stream. The archive is a real MongoDB Atlas cluster. The
+  Library Data Simulator's `bg-telemetry` records are synthetic background load.
 - No personal data: records carry a vehicle ID only, never a driver ID or name (data minimisation in the
   spirit of the DPDP Act 2023).
 
@@ -189,7 +204,8 @@ Recorded results: [docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](d
   [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md). The thresholds are settings, not tuned on real data.
 - One fixed Bengaluru box; a fixed 60-minute TTL (no decay or repair flow).
 - One replica per service; state lives in memory and in the compacted `hazard-state` topic.
-- No durable database sink yet (the compacted topic is the store).
+- The durable road-desk store is a free Atlas M0 cluster fed by the archiver; the compacted
+  `hazard-state` topic remains the source the engine restores from.
 - Advisory only: HazardMesh never controls a vehicle. A human reviews every road-desk item;
   emergencies go to 112, a control room and the AIS-140 emergency button, never to this tool.
 - No driver scoring: hazards belong to road cells, not to people.

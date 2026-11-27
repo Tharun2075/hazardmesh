@@ -28,7 +28,7 @@ Command: `cd web && npx license-checker --production --summary` (153 packages, i
 Direct dependencies: `@deck.gl/core|layers|geo-layers|mapbox` 9.4.2 (MIT), `h3-js` 4.5.0 (Apache-2.0),
 `maplibre-gl` 5.24.1 (BSD-3-Clause). Dev only (not shipped): `typescript` (Apache-2.0), `vite` (MIT).
 
-## Python services (engine, advisor, gateway, sim) and tests
+## Python services (engine, advisor, gateway, sim, archiver) and tests
 Source: `services/*/requirements*.txt`, `requirements-dev.txt`; licences read from the installed package metadata
 (`importlib.metadata`, one venv with every service installed).
 
@@ -42,6 +42,7 @@ Source: `services/*/requirements*.txt`, `requirements-dev.txt`; licences read fr
 | certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) |
 | click | 8.5.1 | BSD-3-Clause |
 | confluent-kafka | 2.16.2 | Apache Software License |
+| dnspython | 2.9.2 | ISC |
 | fastapi | 0.165.0 | MIT |
 | h11 | 0.16.0 | MIT License |
 | h3 | 4.5.1 | Apache Software License |
@@ -57,6 +58,7 @@ Source: `services/*/requirements*.txt`, `requirements-dev.txt`; licences read fr
 | pydantic | 2.14.4 | MIT |
 | pydantic_core | 2.50.5 | MIT |
 | Pygments | 2.21.0 | BSD-2-Clause |
+| pymongo | 4.20.2 | Apache-2.0 |
 | pytest | 9.2.0 | MIT |
 | PyYAML | 6.0.4 | MIT License |
 | referencing | 0.37.0 | MIT |
@@ -66,6 +68,8 @@ Source: `services/*/requirements*.txt`, `requirements-dev.txt`; licences read fr
 | typing_extensions | 4.16.0 | PSF-2.0 |
 | uvicorn | 0.54.0 | BSD-3-Clause |
 
+`pymongo` (Apache-2.0) and `dnspython` (ISC, needed for `mongodb+srv` addresses) serve the archiver. The service runs
+against MongoDB Atlas, a hosted free M0 cluster; no server software is distributed.
 Allowed: `typing_extensions` (PSF-2.0, permissive; pulled in by pydantic / fastapi).
 `confluent-kafka` wheels bundle librdkafka (BSD-2-Clause) and its permissive dependencies (OpenSSL Apache-2.0,
 zlib, zstd, lz4, cyrus-sasl BSD-style). `certifi` is MPL-2.0 (allowed). `pytest`, `pluggy`, `iniconfig`,

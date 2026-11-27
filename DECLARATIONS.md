@@ -7,7 +7,7 @@ We used AI coding tools, as the rules allow when disclosed. A person directed th
 output was checked by tests, builds and live runs (below).
 
 **Claude Code (Anthropic)** wrote, under our direction:
-- the backend: `services/sim`, `services/engine`, `services/advisor`, `services/gateway`, their tests and
+- the backend: `services/sim`, `services/engine`, `services/advisor`, `services/gateway`, `services/archiver`, their tests and
   Dockerfiles; `schemas/`, `samples/`, `pipeline/topics.yaml`; `tools/`; the OSM bake script;
 - the integration: the deploy steps on Condense, the join of the dashboard to the gateway's SSE stream;
 - in the dashboard (`web/`): `CONTRACT.md`, `src/types.ts`, `src/source.ts`, `src/main.ts`, and hand
@@ -24,7 +24,7 @@ or other teams' material were given to any AI tool.
 `web/src/tokens.css` (colours) comes unchanged from our own brand kit.
 
 **How the output was checked**
-- Unit tests, all offline: sim 10, engine 36, advisor 11, gateway 25 passing; schema samples: good valid,
+- Unit tests, all offline: sim 10, engine 39, advisor 11, gateway 28, archiver 17 passing; schema samples: good valid,
   bad rejected ([docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md),
   [docs/S4-CHECK.md](docs/S4-CHECK.md)).
 - Live runs on the Condense Kafka sandbox, with counts read back from the topics (same reports).
@@ -45,7 +45,9 @@ HazardMesh is MIT licensed ([LICENSE](LICENSE)). We reused no other project's ba
 these open-source libraries, unchanged, as dependencies:
 - Python: confluent-kafka (Apache-2.0, bundles librdkafka BSD-2-Clause), h3 (Apache-2.0), jsonschema
   (MIT), FastAPI (MIT), Starlette (BSD-3-Clause), uvicorn (BSD-3-Clause), pydantic (MIT), PyYAML (MIT),
-  pytest (MIT, tests only), and their dependencies.
+  pymongo (Apache-2.0), dnspython (ISC), pytest (MIT, tests only), and their dependencies.
+- Service: MongoDB Atlas, free M0 tier (outside Condense), used as the road-desk archive through pymongo.
+  No paid plan is used.
 - Dashboard: MapLibre GL JS (BSD-3-Clause), deck.gl (MIT), h3-js (Apache-2.0), Vite (MIT, build only),
   TypeScript (Apache-2.0, build only); Geist and Geist Mono fonts (OFL-1.1).
 - Full list with versions and the few licences flagged for a human look (none restricts use):
@@ -55,6 +57,8 @@ these open-source libraries, unchanged, as dependencies:
 - **Synthetic telemetry**: every van, GPS fix, speed, brake and shock reading, and every pothole is made
   by our simulator (`services/sim`). No real vehicle, driver or person is involved, and no personal data
   is used. Records carry a vehicle ID only (data minimisation).
+- **Background telemetry**: the `bg-telemetry` topic is filled by Condense's own Library Data Simulator
+  (synthetic vehicle records, about one every 2 s). Nothing in HazardMesh reads it.
 - **OpenStreetMap**: road geometry and street names in `data/osm-segments-blr.csv` come from
   OpenStreetMap via the Overpass API. Map data (c) OpenStreetMap contributors, available under the Open
   Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright . The file is a derived database

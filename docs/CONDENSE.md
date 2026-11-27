@@ -2,13 +2,14 @@
 
 Every stage of the HazardMesh pipeline (ingest, validation, processing, join, routing and serving)
 runs as a deployed app in our Condense workspace, on the event's managed Kafka cluster. Only the
-browser is outside. This page lists each Condense feature we used and how. All data is synthetic.
+browser and the MongoDB Atlas database that the archiver writes to are outside. This page lists each
+Condense feature we used and how. All data is synthetic.
 
-## 1. Custom applications (4 nodes)
+## 1. Custom applications (5 nodes) and one Library node
 Our workspace Library offered five prebuilt connectors (Scania, Data Simulator, NATS to MongoDB,
 NATS to Apache Kafka, Apache Kafka to NATS) and no prebuilt transform utilities (no Split, Merge,
 Data Utility, Window or SQL stage). So each stage is a custom Python application, built and published
-in Condense:
+in Condense. The one Library connector we use is the Data Simulator (section 2b):
 
 | App | Published as | Job | Resources |
 |---|---|---|---|
@@ -16,15 +17,17 @@ in Condense:
 | `hazardmesh-engine` | Transform | validate + DLQ, dedupe, watermark, H3 window, 3-van confirm, TTL, routing | 200 m CPU, 512 MiB |
 | `hazardmesh-advisor` | Transform | positions x confirmed cells -> advisories | 100 m CPU, 256 MiB |
 | `hazardmesh-gateway` | Output Connector + Expose HTTPs Server | Kafka -> one SSE stream, serves the dashboard | 200 m CPU, 512 MiB |
+| `hazardmesh-archiver` | Output Connector | `roaddesk-queue` + `hazard-state` -> MongoDB Atlas, one document per cell | 100 m CPU, 256 MiB |
 
-How an app gets onto Condense (same for all four):
+How an app gets onto Condense (same for all five):
 1. **Applications > Create Application**, language Python. This opens the in-browser IDE (code-server).
 2. The service folder is uploaded as a tarball and unpacked so the `Dockerfile` sits at the workspace
    root (Condense refuses to publish without one). Files are made readable for the non-root user in the
    image (`chmod -R a+rX .`).
 3. **Add Variables** defines the app's environment: `KAFKA_BOOTSTRAP`, `KAFKA_USER` (String),
    `KAFKA_PASSWORD` (type **Password**, no default), `TOPIC_PREFIX`, plus the service's own settings.
-   Values are filled in per deployment; the password stays masked in the console.
+   The archiver adds `MONGO_HOST`, `MONGO_USER`, `MONGO_PASSWORD` (also type **Password**) and
+   `MONGO_DB`. Values are filled in per deployment; passwords stay masked in the console.
 4. **Publish Application** with a version (`1.0.0`, `1.1.0`, ...). Condense builds the Docker image from
    the Dockerfile (BuildKit, about a minute) and shows the build log; the app's README becomes its
    documentation page.
@@ -34,9 +37,40 @@ How an app gets onto Condense (same for all four):
    The pod restarts in under a minute and the gateway's public path stays the same.
 
 ## 2. Pipeline canvas
-The workspace canvas shows the four nodes, each Running, wired sim -> engine -> advisor -> gateway.
-Each edge is labelled with the Kafka topics that carry the data between the nodes (the apps read their
-topic names from the environment; the canvas edges document the flow).
+The workspace canvas shows six nodes, each Running. Five are our apps, wired sim -> engine -> advisor
+-> gateway, with the archiver as a second output branch off the engine and the compacted state topic.
+The sixth is the Library bg-sim node (section 2b), which is not wired to the others. Each edge is
+labelled with the Kafka topics that carry the data between the nodes (the apps read their topic names
+from the environment; the canvas edges document the flow).
+
+## 2a. Archiver and MongoDB Atlas (road-desk store)
+`hazardmesh-archiver` is an Output Connector that makes the road-desk queue durable. It reads
+`roaddesk-queue` and `hazard-state` and writes to a free MongoDB Atlas M0 cluster, collections
+`roaddesk` and `hazard_state`.
+- One document per cell: `_id` is the H3 cell id. A tombstone on `hazard-state` deletes that cell's
+  document.
+- Writes are conditional upserts: a record replaces the stored one only when its `event_ts_ms` is the
+  same or newer; an older record is counted as `stale` and dropped.
+- Kafka offsets are committed after the Mongo write, so a replay writes the same documents again and
+  changes nothing. Bad records are counted and skipped.
+- If Mongo is down, the archiver backs off from 1 to 30 s and keeps its place in the topic.
+- The consumer group is `<prefix>archiver`. An index on (`state`, `severity` descending, `last_seen_ms`
+  descending) serves the road-desk view.
+- Why Atlas: the cluster is free, it is hosted, and a document store with `_id` = cell id is the natural
+  shape for "latest state per cell". It is the one part outside Condense; only the archiver holds its
+  credentials, as Password-type variables.
+- Why not the Library connector NATS to MongoDB: it needs an external NATS JetStream server (one more
+  service to run outside Condense) and it only appends records, with no upsert per cell, so every
+  state change would become a new document. The custom archiver does the upsert, the delete and the replay
+  safety.
+
+## 2b. Library node: Data Simulator (background load)
+`hazardmesh-bg-sim` is the Library Data Simulator (telematics), set to one message every 2000 ms
+(about 0.5 msg/s). It writes to `bg-telemetry` (3 partitions; full name `hazardmesh_bg-telemetry`).
+Records have `vehicleId`, `timestamp` (seconds), `location`, `speed`, `rpm`, `fuelLevel`, `engineTemp`,
+`tirePressure` and `ignition`. There is no accelerometer data, so nothing in our pipeline reads it:
+it is background load on the shared cluster. Our own
+simulator (`hazardmesh-sim`) stays the source for all hazard detection.
 
 ## 3. Kafka topics and the ACL prefix
 The event cluster gives each team rights only on resources that start with the team prefix. All our
@@ -55,6 +89,7 @@ schema, producer and config is in `pipeline/topics.yaml`, and `tools/kafka-check
 | `roaddesk-queue` | cell_id | severity 2 and 3 only, for the road desk |
 | `advisories` | vehicle_id | warnings for vans heading towards a confirmed cell |
 | `health` | stage | about 1 record per second per stage: msg/s per topic, DLQ and dedupe counters |
+| `bg-telemetry` | vehicleId | Library Data Simulator output, 1 record per 2 s, no consumer |
 
 Topics have 3 partitions. `norm-telemetry` and `clean-telemetry` are also defined; they were meant
 for prebuilt utility stages, which our Library did not offer, so the engine does that work itself.
@@ -94,12 +129,15 @@ dashboard uses only relative URLs, so it works under any prefix.
   Edit changes values or the version and redeploys.
 
 ## 8. Within the event's limits
-- 4 deployed apps out of the 10 allowed per workspace.
+- 6 deployed nodes (5 custom apps and 1 Library node) out of the 10 allowed per workspace.
 - One replica each; small CPU and RAM requests.
 - No load tests; 30 vans at 1 Hz.
 - No personal or confidential data on the shared cluster: vehicle IDs only, all synthetic.
-- No credentials in the repository; they live only in the masked Condense env panel.
+- No credentials in the repository; they live only in the masked Condense env panel (Kafka and
+  MongoDB passwords alike).
+- Atlas stays on the free M0 tier; nothing is paid for.
 
-## Planned
-- Library connectors (for example the Data Simulator as background traffic, or a NATS to MongoDB path
-  as a durable road-desk store) are planned and not part of the current pipeline.
+## Not used
+- Library NATS connectors (NATS to MongoDB, NATS to Apache Kafka, Apache Kafka to NATS): our data
+  already moves on Kafka, and the one that fits our need (NATS to MongoDB) cannot upsert per cell
+  (section 2a).

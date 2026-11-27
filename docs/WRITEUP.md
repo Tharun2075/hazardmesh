@@ -39,9 +39,17 @@ Architecture: [architecture.svg](architecture.svg). Run and reproduce: [../READM
 
 ## 1. Effective use of Condense (30)
 Details: [CONDENSE.md](CONDENSE.md).
-- **Every stage runs on Condense**: four custom Python applications built in the Condense IDE, published
+- **Every stage runs on Condense**: five custom Python applications built in the Condense IDE, published
   through Condense's Docker build, and deployed as pipeline nodes: sim (Input Connector), engine and
-  advisor (Transform), gateway (Output Connector). Only the browser is outside Condense.
+  advisor (Transform), gateway and archiver (Output Connectors). The sixth node is the Library Data
+  Simulator. Only the browser and the MongoDB Atlas database are outside Condense.
+- **Archiver to MongoDB Atlas**: the archiver reads `roaddesk-queue` and `hazard-state` and keeps one
+  document per cell in a free Atlas M0 cluster. A conditional upsert replaces a document only when the
+  record is the same age or newer, a tombstone deletes it, and offsets are committed after the write,
+  so a replay is a no-op. We picked Atlas for the free tier and the per-cell shape; the Library
+  NATS to MongoDB connector needs an external NATS server and only appends, so we skipped it.
+- **Library Data Simulator** (`bg-telemetry`, one message per 2 s): background load beside our own
+  traffic; nothing reads it.
 - **Kafka on the managed cluster**: topics and consumer groups all carry our ACL prefix `hazardmesh_`;
   every topic has a JSON Schema and is declared in `pipeline/topics.yaml`. The S1 check recorded all 11
   topics created with the prefix and no unprefixed topics or groups (source: [S1-CHECK.md](S1-CHECK.md)).
@@ -50,12 +58,12 @@ Details: [CONDENSE.md](CONDENSE.md).
   duplicate hazards; a page reload gets the same hazards at once.
 - **Expose HTTPs Server** on the gateway: judges open the live dashboard with no login; the page,
   the SSE stream and `/health` share one URL.
-- **Environment variables** with the Password type (masked) for the Kafka client password; nothing
-  secret in the repository. **Observability and logs** per node, with a count line per service.
+- **Environment variables** with the Password type (masked) for the Kafka client and MongoDB
+  passwords; nothing secret in the repository. **Observability and logs** per node, with a count line per service.
 - **Versioned redeploys**: new code goes out as a new application version on the same deployment, so the
   public URL does not change.
 - Prebuilt Library utilities (Split, Merge, Data Utility, SQL) were not in our workspace Library, so the
-  engine does validation and routing itself; the four nodes stay well inside the 10-connector limit.
+  engine does validation and routing itself; the six nodes stay well inside the 10-connector limit.
 
 ## 2. Mobility relevance and impact (25)
 - A clear mobility problem (road hazards on delivery routes) for named users: fleet safety manager, van
@@ -83,8 +91,8 @@ Details: [CONDENSE.md](CONDENSE.md).
 - **Join**: positions x confirmed cells with a heading cone and distance; one advisory per van and cell.
   In the S4 live run, six fixes of one test van towards a confirmed cell produced exactly 1 advisory
   (source: [S4-CHECK.md](S4-CHECK.md)).
-- **Tests** (all offline, Kafka faked): sim 10 passed ([S1-CHECK.md](S1-CHECK.md)); engine 36 passed,
-  advisor 11 passed, gateway 25 passed ([S4-CHECK.md](S4-CHECK.md)); schemas: 6 good records valid and
+- **Tests** (all offline, Kafka faked): sim 10, engine 39, advisor 11, gateway 28 and archiver 17
+  passed (run at this commit); schemas: 6 good records valid and
   10 bad records rejected ([S1-CHECK.md](S1-CHECK.md)).
 - **Live runs on the Condense Kafka sandbox**: with injected bad, late and duplicate records, the engine
   sent 19 records to the DLQ (late 9, bad_type 4, missing_field 2, out_of_box 2, bad_json 2) and dropped
@@ -119,7 +127,7 @@ Details: [CONDENSE.md](CONDENSE.md).
 
 ## Stack
 Condense (managed Kafka, custom applications, Expose HTTPs); Python 3.12 with confluent-kafka, h3,
-jsonschema, FastAPI and uvicorn; JSON Schema draft 2020-12; dashboard in TypeScript with Vite, MapLibre
+jsonschema, FastAPI, uvicorn and pymongo; MongoDB Atlas (free M0); JSON Schema draft 2020-12; dashboard in TypeScript with Vite, MapLibre
 GL, deck.gl and h3-js; OpenStreetMap data and OpenFreeMap tiles. Licences: [LICENCES.md](LICENCES.md).
 
 ## Challenges
@@ -136,10 +144,10 @@ GL, deck.gl and h3-js; OpenStreetMap data and OpenFreeMap tiles. Licences: [LICE
 - Synthetic data only: vans, shocks and potholes are simulated; accuracy is measured against the
   simulator's ground truth, not real roads. It is a prototype, not a certified product.
 - A pothole that fewer than 3 distinct vans cross within 15 minutes is never confirmed.
-- One Bengaluru box; fixed 60-minute TTL; one replica per service; no durable database sink yet.
+- One Bengaluru box; fixed 60-minute TTL; one replica per service; the Atlas archive is a single free M0 cluster.
 
 ## Next steps
-- A durable road-desk store through a Condense Library connector (planned).
+- A road-desk view for operators that reads the Atlas archive directly.
 - Pothole decay and a "repaired" signal from vans that pass with no shock.
 - A shadow-mode trial on real, consented fleet data, with false alarm and miss rates measured before
   anyone relies on it.
