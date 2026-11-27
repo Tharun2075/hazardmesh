@@ -41,7 +41,7 @@ topics:
     producer: hazardmesh-engine
     config:
       cleanup.policy: compact
-      retention.ms: "-1"         # compacted: latest state per cell is kept
+      retention.ms: "86400000"   # live broker value; ignored by compaction, latest state per cell is kept
       min.cleanable.dirty.ratio: "0.1"
       segment.ms: "3600000"
   - name: hazards-ui
