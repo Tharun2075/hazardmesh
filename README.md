@@ -49,7 +49,7 @@ What happens to one record:
    named OpenStreetMap street.
 4. **Window**: a sliding 15-minute window per cell counts distinct vans: suspect 1/3, 2/3, confirmed at 3.
    One van hitting the same spot three times stays at 1/3.
-5. **TTL**: a confirmed cell expires 60 minutes of event time after its last hit; the compacted
+5. **TTL**: a confirmed cell expires 60 minutes of event time after its last corroborated hit (a hit with at least `ENGINE_REFRESH_VANS` = 2 distinct vans in the 15-minute window; a lone shock is recorded but does not extend the cell); the compacted
    `hazard-state` topic keeps the latest state per cell, so a restart or a page reload loses nothing.
 6. **Advise**: the advisor joins van positions with confirmed cells and warns vans that are heading
    towards a cell within 500 m (one advisory per van and cell, repeated after 5 minutes at most).
@@ -214,7 +214,7 @@ Recorded results: [docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](d
   traffic: a pothole that fewer than 3 distinct vans cross within 15 minutes is never confirmed.
 - The false alarm rate grows with the rate of random shocks (kerbs, speed bumps); see
   [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md). The thresholds are settings, not tuned on real data.
-- One fixed Bengaluru box; a fixed 60-minute TTL (no decay or repair flow).
+- One fixed Bengaluru box; a fixed 60-minute TTL, restarted only by a corroborated hit (no decay or repair flow).
 - One replica per service; state lives in memory and in the compacted `hazard-state` topic.
 - The durable road-desk store is a free Atlas M0 cluster fed by the archiver; the compacted
   `hazard-state` topic remains the source the engine restores from.

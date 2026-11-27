@@ -48,11 +48,13 @@ Deployments (the six live nodes, as shown on the canvas):
 | name | Condense type | version | built from commit |
 |---|---|---|---|
 | hazardmesh-sim | Input Connector | 1.0.0 | 14f72ed (later sim commits change only the README and tests; see DEPLOY notes) |
-| hazardmesh-engine | Transform | 1.1.0 | 85f6953 |
+| hazardmesh-engine | Transform | 1.2.0 | 708a7e3 |
 | hazardmesh-advisor | Transform | 1.0.0 | 1537c08 |
-| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.2.0 | b35d5e2 |
+| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.3.0 | 708a7e3 |
 | hazardmesh-archiver | Output Connector | 1.0.0 | b35d5e2 |
 | hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
+
+Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md).
 
 The sim pod predates e69e72b, which only touches the `--fast` offline mode.
 

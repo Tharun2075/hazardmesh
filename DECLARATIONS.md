@@ -24,7 +24,7 @@ or other teams' material were given to any AI tool.
 `web/src/tokens.css` (colours) comes unchanged from our own brand kit.
 
 **How the output was checked**
-- Unit tests, all offline: sim 10, engine 39, advisor 11, gateway 28, archiver 17 passing; schema samples: good valid,
+- Unit tests, all offline: sim 12, engine 41, advisor 11, gateway 29, archiver 17 passing; schema samples: good valid,
   bad rejected ([docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md),
   [docs/S4-CHECK.md](docs/S4-CHECK.md)).
 - Live runs on the Condense Kafka sandbox, with counts read back from the topics (same reports).

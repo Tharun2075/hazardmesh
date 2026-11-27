@@ -30,7 +30,7 @@ A streaming pipeline on Condense crowd-confirms road hazards from shocks felt by
 2. `hazardmesh-engine` validates each record (bad ones go to a dead-letter topic with a reason), drops
    duplicates, orders by event time with a watermark (30 s lateness), places shocks in H3 resolution-10
    cells, counts **distinct vans** per cell in a sliding 15-minute window, confirms at 3, and expires a
-   cell 60 minutes after its last hit. State is kept in a compacted Kafka topic.
+   cell 60 minutes after its last corroborated hit (2 or more distinct vans in the window). State is kept in a compacted Kafka topic.
 3. `hazardmesh-advisor` joins live van positions with confirmed cells and warns vans heading towards one.
 4. `hazardmesh-gateway` serves one live SSE stream and the dashboard at a public HTTPS path that
    Condense exposes.

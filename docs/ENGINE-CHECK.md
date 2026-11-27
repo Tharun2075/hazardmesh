@@ -1,7 +1,7 @@
 # ENGINE check (27 Nov 2026, UTC)
 
 ## Offline, all pass
-- Current counts (27 Nov 2026, after the repro fix: sim `--fast` clock now ends before the wall clock): sim 12, engine 39, advisor 11, gateway 28, archiver 17 passed; the counts below are kept as recorded.
+- Current counts (27 Nov 2026, after the precision fix 708a7e3): sim 12, engine 41, advisor 11, gateway 29, archiver 17 passed; the counts below are kept as recorded.
 - `cd services/engine && pytest -q`: 35 passed, no network (fake emit, fake consumer, fake producer).
   Every record the engine writes is checked against its schema (hazard, dlq, position, health) and
   against strict JSON (no NaN / Infinity).

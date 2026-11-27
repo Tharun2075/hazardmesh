@@ -6,7 +6,7 @@ Totals for E1-E16: 15 PASS, 0 FAIL, 1 PENDING (E13, the video).
 
 | id | command (short) | observed | result |
 |---|---|---|---|
-| E1 | `cd services/engine && pytest -q` | 39 passed in 2.7 s (includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression at freeze (2026-11-27): sim 12, advisor 11, gateway 28, archiver 17 passed. | PASS |
+| E1 | `cd services/engine && pytest -q` | 41 passed (39 at the first run; 2 added by the precision fix 708a7e3; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. | PASS |
 | E2 | `python tools/validate_schemas.py samples/good/*.json samples/bad/*.json` | every good sample valid, every bad sample rejected with its reason, "0 unexpected result(s)" | PASS |
 | E3 | `tools/kafka-check.sh topics` | 13 of 13 visible topics start with `hazardmesh_`; consumer groups `hazardmesh_engine`, `hazardmesh_s5check_engine`; no stray names. Tool fixed first, see note 1. | PASS |
 | E4 | `python tools/e2e.py --scenario pothole --trials 10 --ui <uuid>` run 3 times in a row | 10/10 trials each run. Event to Road desk row in the real UI DOM, p95 1074 / 357 / 1052 ms (max the same); to van toast p95 1079 / 947 / 1038 ms. Gate p95 <= 5000, max <= 10000. Gateway stages 4/4 running. Proof: `proof/e2e-20261127T202738Z.json`, `...T202835Z.json`, `...T202932Z.json` and the PNG beside each (map hexes, toast and "4/4 stages running" visible). | PASS |
@@ -32,6 +32,26 @@ Other findings (not in E1-E16):
 - Sim unit test (12 vs 13 topics): fixed in 85f6953 and b35d5e2, the sim tests now expect the 13 prefixed topics. Re-run at freeze: sim 12 passed.
 - `tools/guard-scan.sh` secrets mode flags on the archiver test fixtures: fixed before the archiver was committed. Re-run at freeze: `guard-scan secrets: clean (151 files)`.
 - Section 9: A1 PASS (E4 three runs in a row), A3 PASS (event to Road desk row p95 about 1 s against the 5 s gate; public stream event to browser p95 184 ms over 61 samples, 2026-11-27), A4 PASS (E5, E6 and E7 pass), A5 PASS (E15 fixed), A2 PASS (Condense canvas screenshot `docs/shots/condense-canvas-6-running.png`), A6 and A7 pending (video, repo public and organiser access at submit; the clean-clone README run is E14, PASS).
+
+## Live accuracy (precision fix, 2026-11-27, commit 708a7e3)
+
+What went wrong: after the end-to-end run, the public dashboard's 15-minute card showed a precision of only 22-29 % at its worst (7 true cells, about 20-25 false ones). The simulator was not the cause: in 2 hours its random kerb shocks never confirmed a single cell, so the 3-van rule worked. Three problems of ours caused it:
+1. The live end-to-end test (`tools/e2e.py`) deliberately confirms test cells with reserved test vans (47 of the 51 false cells).
+2. The gateway also reads the advisor's copy of each cell. That copy arrived after the cell's tombstone, found nothing to compare against, and brought the removed cell back.
+3. In the engine, any single later shock restarted the 60-minute TTL of a confirmed cell, so one stray kerb hit kept a test cell alive for another hour (4 cells).
+
+Fix: engine 1.2.0 restarts a confirmed cell's TTL only on a hit with at least 2 distinct vans in 15 minutes (`ENGINE_REFRESH_VANS`, default 2); gateway 1.3.0 remembers tombstoned cells, so a late copy with the same or an older `last_seen` is ignored. The simulator, the 3-van rule and the 150 m truth radius are unchanged. Tests added: engine 41 passed, gateway 29 passed (sim 12, advisor 11, archiver 17 unchanged). Both services were updated in place on the same deployments and public URL.
+
+Before / after on the public dashboard (15-minute window):
+
+| time (UTC) | true | false | missed | precision | recall |
+|---|---|---|---|---|---|
+| before the fix, worst | 7 | about 20-25 | 0 | 0.22-0.29 | 1.0 |
+| 21:43, after test cells aged out | 7 | 3 | 0 | 0.70 | 1.0 |
+| 22:07-22:23, after the fix | 7 | 1 | 0 | 0.875 | 1.0 |
+| 22:24 | 7 | 0 | 0 | 1.0 | 1.0 |
+
+The single false cell seen between 22:07 and 22:23 was not traced; it was gone at 22:24. These live figures are one short window, not a long run. The offline replay (README path A) still gives precision 1.0 and recall 1.0. Accuracy is measured against the simulator's own ground truth only.
 
 Notes on tool changes (the pass criteria were not changed):
 1. `tools/kafka_tool.py`: the consumer-group listing used a temporary admin client that was destroyed before the result came back, so it always printed "none". It now keeps the client and raises on listing errors. Also added `read_range()`, used by `tools/e2e.py` and `tools/score.py`.
