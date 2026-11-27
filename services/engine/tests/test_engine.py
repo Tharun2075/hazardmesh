@@ -1,0 +1,338 @@
+"""hazardmesh-engine tests. No network: fake emit / fake consumer / fake producer."""
+from __future__ import annotations
+
+import io
+import json
+import pathlib
+import sys
+
+import h3
+import jsonschema
+import pytest
+
+from hazardmesh_engine.app import run
+from hazardmesh_engine.engine import Config, Engine
+from hazardmesh_engine.score import replay, score
+from hazardmesh_engine.streets import StreetIndex
+
+HERE = pathlib.Path(__file__).resolve().parent
+ENGINE = HERE.parent
+REPO = ENGINE.parent.parent
+T0 = 1_780_000_000_000
+P = "hazardmesh_"
+# a road point on 80 Feet Road (Koramangala), inside the box
+LAT, LON = 12.951406, 77.621420
+CELL = h3.latlng_to_cell(LAT, LON, 10)
+
+
+def validator(name: str) -> jsonschema.Draft202012Validator:
+    return jsonschema.Draft202012Validator(json.loads((REPO / "schemas" / f"{name}.json").read_text()))
+
+
+V = {n: validator(n) for n in ("hazard", "dlq", "position", "health")}
+TOPIC_SCHEMA = {"hazards": "hazard", "hazard-state": "hazard", "hazards-ui": "hazard", "roaddesk-queue": "hazard",
+                "dlq": "dlq", "positions": "position", "health": "health"}
+
+
+@pytest.fixture(scope="session")
+def streets():
+    return StreetIndex.from_csv()
+
+
+class Rec:
+    def __init__(self):
+        self.out: list[tuple[str, str | None, object]] = []
+
+    def __call__(self, topic, key, value):
+        # every record we write must match its schema exactly
+        if value is not None:
+            name = TOPIC_SCHEMA[topic[len(P):]]
+            errs = [e.message for e in V[name].iter_errors(value)]
+            assert not errs, (topic, errs, value)
+        self.out.append((topic, key, value))
+
+    def on(self, name):
+        return [(k, v) for t, k, v in self.out if t == P + name]
+
+
+@pytest.fixture
+def eng(streets):
+    rec = Rec()
+    e = Engine(Config(), rec, streets=streets, clock=lambda: T0 / 1000)
+    e.rec = rec
+    return e
+
+
+_seq = [0]
+
+
+def fix(vid="VAN-01", ts=T0, lat=LAT, lon=LON, z=0.1, speed=30.0, eid=None, **extra):
+    _seq[0] += 1
+    r = {"schema_version": 1, "event_id": eid or f"{vid}-{ts}-{_seq[0]:07d}", "vehicle_id": vid, "event_ts_ms": ts,
+         "lat": lat, "lon": lon, "speed_kmh": speed, "heading_deg": 90.0, "brake": False, "z_shock_g": z}
+    r.update(extra)
+    return r
+
+
+SEV2_Z = 2.16   # base 1.8 g x speed factor 1.2 at 30 km/h
+
+
+def last_hazard(e, cell=CELL):
+    hs = [v for k, v in e.rec.on("hazards") if k == cell]
+    return hs[-1] if hs else None
+
+
+# ---- window / state ---------------------------------------------------------------------------
+def test_three_distinct_vans_confirm(eng):
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):
+        eng.process(fix(vid, T0 + i * 60_000, z=SEV2_Z))
+        h = last_hazard(eng)
+        assert h["vans_confirming"] == i + 1 and h["vans_required"] == 3
+        assert h["state"] == ("confirmed" if i == 2 else "suspect")
+    h = last_hazard(eng)
+    assert h["severity"] == 2 and h["street_name"] == "80 Feet Road"
+    assert h["expires_at_ms"] == h["last_seen_ms"] + 3_600_000 and h["first_seen_ms"] == T0
+    # same record goes to hazards, compacted state and UI; severity >= 2 also to the road desk queue
+    for name in ("hazard-state", "hazards-ui", "roaddesk-queue"):
+        assert eng.rec.on(name)[-1] == (CELL, h)
+
+
+def test_same_van_three_times_stays_one_of_three(eng):
+    for i in range(3):
+        eng.process(fix("VAN-07", T0 + i * 60_000, z=SEV2_Z))
+    h = last_hazard(eng)
+    assert h["state"] == "suspect" and h["vans_confirming"] == 1
+
+
+def test_window_is_fifteen_minutes(eng):
+    eng.process(fix("VAN-01", T0, z=SEV2_Z))
+    eng.process(fix("VAN-02", T0 + 10 * 60_000, z=SEV2_Z))
+    eng.process(fix("VAN-03", T0 + 16 * 60_000, z=SEV2_Z))   # VAN-01 left the 15-min window
+    h = last_hazard(eng)
+    assert h["state"] == "suspect" and h["vans_confirming"] == 2
+
+
+def test_severity_one_not_routed_to_roaddesk(eng):
+    eng.process(fix("VAN-01", T0, z=1.1 * 1.2))
+    assert last_hazard(eng)["severity"] == 1
+    assert eng.rec.on("roaddesk-queue") == [] and len(eng.rec.on("hazards-ui")) == 1
+
+
+def test_small_bumps_are_not_shocks(eng):
+    for i in range(50):
+        eng.process(fix(f"VAN-{i % 5 + 1:02d}", T0 + i * 1000, z=0.4))
+    assert eng.rec.on("hazards") == [] and len(eng.rec.on("positions")) == 50
+
+
+def _edge_points():
+    """Two points 20 m apart on either side of a cell edge, east of LAT/LON."""
+    step = 2 / (111_320 * 0.974)                       # 2 m of longitude at 13 deg N
+    k = 0
+    while h3.latlng_to_cell(LAT, LON + k * step, 10) == CELL:
+        k += 1
+    return (LAT, LON + (k - 6) * step), (LAT, LON + (k + 4) * step)
+
+
+def test_hit_across_cell_edge_joins_active_cell(eng):
+    (alat, alon), (blat, blon) = _edge_points()
+    assert h3.latlng_to_cell(blat, blon, 10) != CELL
+    eng.process(fix("VAN-01", T0, lat=alat, lon=alon, z=SEV2_Z))
+    eng.process(fix("VAN-02", T0 + 1000, lat=blat, lon=blon, z=SEV2_Z))
+    eng.process(fix("VAN-03", T0 + 2000, lat=blat, lon=blon, z=SEV2_Z))
+    assert last_hazard(eng)["state"] == "confirmed"
+    assert {k for k, _ in eng.rec.on("hazards")} == {CELL}
+
+
+def test_far_neighbour_hit_is_its_own_cell(eng):
+    nb = next(iter(h3.grid_ring(CELL, 1)))
+    nlat, nlon = h3.cell_to_latlng(nb)               # cell centres are ~120 m apart: beyond the 30 m snap
+    eng.process(fix("VAN-01", T0, z=SEV2_Z))
+    eng.process(fix("VAN-02", T0 + 1000, lat=nlat, lon=nlon, z=SEV2_Z))
+    assert {k for k, _ in eng.rec.on("hazards")} == {CELL, nb}
+    assert all(v["state"] == "suspect" for _, v in eng.rec.on("hazards"))
+
+
+def test_expiry_after_sixty_minutes_event_time(eng):
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):
+        eng.process(fix(vid, T0 + i * 1000, z=SEV2_Z))
+    last = T0 + 2000
+    eng.process(fix("VAN-09", last + 59 * 60_000, lat=12.93, lon=77.62))   # far away, no shock
+    assert last_hazard(eng)["state"] == "confirmed"
+    eng.process(fix("VAN-09", last + 60 * 60_000, lat=12.93, lon=77.62))
+    h = last_hazard(eng)
+    assert h["state"] == "expired" and h["event_ts_ms"] == last + 3_600_000 == h["expires_at_ms"]
+    # purge an hour later: tombstone on the compacted state topic only
+    eng.process(fix("VAN-09", last + 120 * 60_000, lat=12.93, lon=77.62))
+    assert eng.rec.on("hazard-state")[-1] == (CELL, None) and CELL not in eng.cells
+    # a new hit after expiry starts a fresh suspect cell
+    eng.process(fix("VAN-04", last + 121 * 60_000, z=SEV2_Z))
+    h = last_hazard(eng)
+    assert h["state"] == "suspect" and h["vans_confirming"] == 1 and h["first_seen_ms"] == last + 121 * 60_000
+
+
+# ---- dedupe / lateness / DLQ ------------------------------------------------------------------
+def test_duplicate_event_id_ignored(eng):
+    r = fix("VAN-01", T0, z=SEV2_Z)
+    eng.process(r)
+    eng.process(dict(r))
+    eng.process(json.dumps(r).encode())
+    assert eng.counts["dedupe"] == 2 and len(eng.rec.on("hazards")) == 1 and len(eng.rec.on("positions")) == 1
+    assert eng.rec.on("dlq") == []
+
+
+def test_late_within_30s_counted_beyond_goes_to_dlq(eng):
+    eng.process(fix("VAN-01", T0 + 20 * 60_000))
+    eng.process(fix("VAN-02", T0 + 20 * 60_000 - 20_000, z=SEV2_Z))      # 20 s late: accepted
+    assert last_hazard(eng)["vans_confirming"] == 1
+    eng.process(fix("VAN-03", T0 + 20 * 60_000 - 31_000, z=SEV2_Z))      # 31 s late
+    eng.process(fix("VAN-04", T0, z=SEV2_Z))                               # 20 min late
+    d = eng.rec.on("dlq")
+    assert [v["reason"] for _, v in d] == ["late", "late"]
+    assert d[0][1]["stage"] == "hazardmesh-engine" and d[0][1]["source_topic"] == P + "raw-telemetry"
+    assert last_hazard(eng)["vans_confirming"] == 1 and eng.counts["late"] == 2
+
+
+@pytest.mark.parametrize("bad,reason", [
+    (fix(speed=212.0), "bad_speed"),
+    (fix(speed=-1.0), "bad_speed"),
+    ({k: v for k, v in fix().items() if k != "event_ts_ms"}, "missing_field"),
+    ({k: v for k, v in fix().items() if k != "vehicle_id"}, "missing_field"),
+    (fix(lat=13.20, lon=77.40), "out_of_box"),
+    (fix(lat="12.95"), "bad_type"),
+    ('{"vehicle_id": "VAN-01", "lat": 12.9', "bad_json"),
+    ("[1, 2]", "bad_json"),
+])
+def test_bad_input_goes_to_dlq(eng, bad, reason):
+    eng.process(json.dumps(bad) if isinstance(bad, dict) else bad)
+    d = eng.rec.on("dlq")
+    assert len(d) == 1 and d[0][1]["reason"] == reason
+    assert eng.rec.on("positions") == [] and eng.counts["dlq"] == 1
+    # the pipeline keeps flowing after a bad record
+    eng.process(fix())
+    assert len(eng.rec.on("positions")) == 1
+
+
+def test_normalise_drops_driver_id(eng):
+    eng.process(fix(driver_id="D-123", driver_name="x"))
+    assert eng.rec.on("dlq") == []
+    k, pos = eng.rec.on("positions")[0]
+    assert k == "VAN-01" and "driver_id" not in pos and pos["cell_id"] == CELL
+
+
+def test_health_counters(eng):
+    eng.process(fix("VAN-01", T0, z=SEV2_Z))
+    eng.process(fix(speed=500.0))
+    eng.emit_health()
+    k, h = eng.rec.out[-1][1], eng.rec.out[-1][2]
+    assert k == "hazardmesh-engine" and h["dlq_count"] == 1 and h["dlq_last_reason"] == "bad_speed"
+    assert h["cells_suspect"] == 1 and {t["topic"] for t in h["topics"]} >= {P + "raw-telemetry", P + "dlq"}
+
+
+def test_restore_from_state_topic(streets):
+    rec = Rec()
+    e1 = Engine(Config(), rec, streets=streets, clock=lambda: T0 / 1000)
+    for i, vid in enumerate(["VAN-01", "VAN-02"]):
+        e1.process(fix(vid, T0 + i * 1000, z=SEV2_Z))
+    state = rec.on("hazard-state")[-1][1]
+    rec2 = Rec()
+    e2 = Engine(Config(), rec2, streets=streets, clock=lambda: T0 / 1000)
+    e2.rec = rec2
+    e2.restore(state)
+    e2.process(fix("VAN-03", T0 + 5000, z=SEV2_Z))
+    h = last_hazard(e2)
+    assert h["state"] == "confirmed" and h["first_seen_ms"] == T0 and len(rec2.on("hazards")) == 1
+
+
+# ---- Kafka loop with fakes --------------------------------------------------------------------
+class FakeMsg:
+    def __init__(self, topic, value):
+        self._t, self._v = topic, value
+
+    def error(self):
+        return None
+
+    def topic(self):
+        return self._t
+
+    def value(self):
+        return self._v
+
+
+class FakeConsumer:
+    def __init__(self, values):
+        self.q = [FakeMsg(P + "raw-telemetry", v) for v in values]
+        self.subscribed, self.closed = None, False
+
+    def subscribe(self, topics):
+        self.subscribed = topics
+
+    def poll(self, timeout):
+        return self.q.pop(0) if self.q else None
+
+    def close(self):
+        self.closed = True
+
+
+class FakeProducer:
+    def __init__(self):
+        self.out, self.flushed = [], False
+
+    def send(self, topic, key, value):
+        self.out.append((topic, key, value))
+
+    def poll(self):
+        pass
+
+    def flush(self, timeout=30.0):
+        self.flushed = True
+        return 0
+
+
+def test_run_loop_with_fake_consumer_and_producer(streets):
+    vals = [json.dumps(fix(v, T0 + i * 1000, z=SEV2_Z)).encode() for i, v in enumerate(["VAN-01", "VAN-02", "VAN-03"])]
+    vals += [b"not json"]
+    c, p = FakeConsumer(vals), FakeProducer()
+    e = Engine(Config(), p.send, streets=streets)
+    run(e, c, p, P + "raw-telemetry", health_s=0, max_idle_polls=2)
+    assert c.subscribed == [P + "raw-telemetry"] and c.closed and p.flushed
+    states = [v["state"] for t, k, v in p.out if t == P + "hazards"]
+    assert states == ["suspect", "suspect", "confirmed"]
+    assert [v["reason"] for t, k, v in p.out if t == P + "dlq"] == ["bad_json"]
+
+
+# ---- replay of the simulator -----------------------------------------------------------------
+def sim_lines(seed=42, vans=30, minutes=15, **flags):
+    sys.path.insert(0, str(ENGINE.parent / "sim"))
+    from hazardmesh_sim.kafka_io import StdoutSink
+    from hazardmesh_sim.sim import Simulator, parse_args
+
+    argv = ["--dry-run", "--fast", "--vans", str(vans), "--duration", str(minutes * 60), "--seed", str(seed),
+            "--start-ms", str(T0)]
+    for k, v in flags.items():
+        argv += ["--" + k.replace("_", "-"), str(v)]
+    buf = io.StringIO()
+    Simulator(parse_args(argv), StdoutSink(buf)).run()
+    return buf.getvalue().splitlines()
+
+
+def test_replay_sim_confirms_all_seeded_potholes_no_false_confirmations():
+    eng, outs, seeded = replay(sim_lines())
+    s = score(eng, seeded)
+    assert s["seeded"] == 3 and s["hazards_found"] == 3 and s["false_positives"] == 0, s
+    assert s["duplicate_cells"] == 0
+
+
+def test_replay_with_injected_dup_late_bad_still_clean():
+    lines = sim_lines(minutes=5, inject_dup=0.02, inject_late=0.02, inject_bad=0.02)
+    eng, outs, seeded = replay(lines)
+    reasons = {v["reason"] for t, k, v in outs if t == P + "dlq"}
+    assert eng.counts["dedupe"] > 0 and "late" in reasons and len(reasons) >= 4
+    assert score(eng, seeded)["false_positives"] == 0
+
+
+# ---- packaging --------------------------------------------------------------------------------
+@pytest.mark.parametrize("vendored,original", [
+    ("data/box.json", "data/box.json"), ("data/osm-segments-blr.csv", "data/osm-segments-blr.csv"),
+    ("data/raw.json", "schemas/raw.json")])
+def test_vendored_files_match_repo(vendored, original):
+    assert (ENGINE / vendored).read_bytes() == (REPO / original).read_bytes()

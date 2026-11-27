@@ -1,0 +1,4 @@
+confluent-kafka==2.16.2
+h3==4.5.1
+jsonschema==4.26.0
+cachetools==6.2.0
