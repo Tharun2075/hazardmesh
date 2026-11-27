@@ -23,7 +23,8 @@
         "bad_speed",
         "missing_field",
         "bad_type",
-        "bad_json"
+        "bad_json",
+        "future_ts"
       ]
     },
     "detail": {

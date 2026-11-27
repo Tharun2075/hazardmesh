@@ -10,6 +10,7 @@ Every output goes through one callback: emit(topic, key, value); value None is a
 from __future__ import annotations
 
 import json
+import math
 import os
 import statistics
 import time
@@ -27,7 +28,8 @@ SCHEMA_VERSION = 1
 H3_RES = 10
 STAGE = "hazardmesh-engine"
 # DLQ reason priority when a record breaks several rules
-REASON_ORDER = ["bad_json", "missing_field", "bad_type", "bad_speed", "out_of_box", "late"]
+REASON_ORDER = ["bad_json", "missing_field", "bad_type", "bad_speed", "out_of_box", "future_ts", "late"]
+NUMBER_FIELDS = ("event_ts_ms", "lat", "lon", "speed_kmh", "heading_deg", "z_shock_g")
 # sim profile (services/sim): spike = SEVERITY_BASE_G[sev] * (0.6 + min(speed, 50) / 50) * noise
 SEVERITY_EDGES_G = (1.45, 2.25)   # midpoints between base 1.1 / 1.8 / 2.7 g
 
@@ -40,6 +42,7 @@ class Config:
     vans_required: int = 3
     window_ms: int = 15 * 60_000
     lateness_ms: int = 30_000
+    future_skew_ms: int = 5 * 60_000   # event time this far past the wall clock -> dlq future_ts (watermark guard)
     ttl_ms: int = 60 * 60_000
     purge_ms: int = 60 * 60_000    # expired cells stay visible this long, then a tombstone clears them
     dedupe_size: int = 200_000
@@ -57,6 +60,7 @@ class Config:
             vans_required=int(e("ENGINE_VANS_REQUIRED", 3)),
             window_ms=int(float(e("ENGINE_WINDOW_S", 900)) * 1000),
             lateness_ms=int(float(e("ENGINE_LATENESS_S", 30)) * 1000),
+            future_skew_ms=int(float(e("ENGINE_FUTURE_SKEW_S", 300)) * 1000),
             ttl_ms=int(float(e("ENGINE_TTL_S", 3600)) * 1000),
             purge_ms=int(float(e("ENGINE_PURGE_S", 3600)) * 1000),
             dedupe_size=int(e("ENGINE_DEDUPE_SIZE", 200_000)),
@@ -67,6 +71,26 @@ class Config:
 
     def t(self, name: str) -> str:
         return self.prefix + name
+
+
+def _reject_constant(name: str):
+    raise ValueError(f"non-finite number {name}")
+
+
+def loads_strict(text: str):
+    """json.loads that refuses NaN / Infinity / -Infinity (Python accepts them by default)."""
+    return json.loads(text, parse_constant=_reject_constant)
+
+
+def finite_only(v):
+    """Copy of v with non-finite floats turned into strings, so a DLQ record can always be serialised."""
+    if isinstance(v, float) and not math.isfinite(v):
+        return repr(v)
+    if isinstance(v, dict):
+        return {k: finite_only(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [finite_only(x) for x in v]
+    return v
 
 
 def severity_estimate(z_g: float, speed_kmh: float) -> float:
@@ -131,7 +155,7 @@ class Engine:
         self._out(self.cfg.t("dlq"), event_id, {
             "schema_version": SCHEMA_VERSION, "event_id": event_id, "reason": reason, "detail": detail[:500],
             "stage": STAGE, "source_topic": source_topic or self.cfg.t("raw-telemetry"),
-            "dlq_ts_ms": self._now_ms(), "original": original})
+            "dlq_ts_ms": self._now_ms(), "original": finite_only(original)})
 
     # ---- pipeline ------------------------------------------------------------------------------
     def normalise(self, rec: dict) -> dict:
@@ -151,6 +175,10 @@ class Engine:
             else:
                 reason = "bad_type"
             found.setdefault(reason, err.message[:200] if reason == "missing_field" else f"{err.validator} {where}".strip())
+        for k in NUMBER_FIELDS:   # NaN passes every min/max comparison in the schema check
+            v = rec.get(k)
+            if isinstance(v, float) and not math.isfinite(v):
+                found.setdefault("bad_type", f"non-finite {k}")
         if not found and not self.box.contains(rec["lat"], rec["lon"]):
             found["out_of_box"] = "outside the Bengaluru box"
         for r in REASON_ORDER:
@@ -165,9 +193,10 @@ class Engine:
             raw = raw.decode("utf-8", errors="replace")
         if isinstance(raw, str):
             try:
-                rec = json.loads(raw)
-            except ValueError:
-                return self.dlq("bad_json", raw[:2000], None, "not JSON", source_topic)
+                rec = loads_strict(raw)
+            except ValueError as e:
+                detail = str(e) if str(e).startswith("non-finite") else "not JSON"
+                return self.dlq("bad_json", raw[:2000], None, detail, source_topic)
         else:
             rec = raw
         if not isinstance(rec, dict):
@@ -182,6 +211,10 @@ class Engine:
             return
         self.seen[eid] = True
         ts = rec["event_ts_ms"]
+        if ts > self._now_ms() + self.cfg.future_skew_ms:
+            # one far-future record must not drag the watermark forward (everything after would be "late")
+            return self.dlq("future_ts", rec, eid, f"{(ts - self._now_ms()) // 1000} s ahead of the wall clock",
+                            source_topic)
         if self.max_ts is not None and ts < self.max_ts - self.cfg.lateness_ms:
             self.counts["late"] += 1
             return self.dlq("late", rec, eid, f"{(self.max_ts - ts) // 1000} s behind the newest event", source_topic)

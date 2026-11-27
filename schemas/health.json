@@ -18,7 +18,7 @@
       }
     },
     "dlq_count": {"type": "integer", "minimum": 0, "description": "records this engine sent to <prefix>dlq since start"},
-    "dlq_last_reason": {"type": "string", "enum": ["", "late", "out_of_box", "bad_speed", "missing_field", "bad_type", "bad_json"]},
+    "dlq_last_reason": {"type": "string", "enum": ["", "late", "out_of_box", "bad_speed", "missing_field", "bad_type", "bad_json", "future_ts"]},
     "dedupe_count": {"type": "integer", "minimum": 0, "description": "duplicates dropped by event_id"},
     "late_count": {"type": "integer", "minimum": 0},
     "in_count": {"type": "integer", "minimum": 0},

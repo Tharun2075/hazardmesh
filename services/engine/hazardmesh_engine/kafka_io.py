@@ -106,7 +106,7 @@ class KafkaSink:
 
     def send(self, topic: str, key: str | None, value) -> None:
         payload = None if value is None else (value if isinstance(value, str) else
-                                              json.dumps(value, separators=(",", ":"))).encode("utf-8")
+                                              json.dumps(value, separators=(",", ":"), allow_nan=False)).encode("utf-8")
         for attempt in range(50):
             try:
                 self.p.produce(topic, key=key, value=payload, on_delivery=self._on_delivery)
@@ -133,7 +133,7 @@ class StdoutSink:
         self.sent = self.failed = 0
 
     def send(self, topic: str, key, value) -> None:
-        self.stream.write(json.dumps({"topic": topic, "key": key, "value": value}, separators=(",", ":")) + "\n")
+        self.stream.write(json.dumps({"topic": topic, "key": key, "value": value}, separators=(",", ":"), allow_nan=False) + "\n")
         self.sent += 1
 
     def poll(self) -> None:

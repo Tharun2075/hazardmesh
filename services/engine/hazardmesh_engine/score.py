@@ -24,7 +24,7 @@ def replay(lines, cfg: Config | None = None):
     _STREETS = _STREETS or StreetIndex.from_csv()
     lines = list(lines)
     outs: list[tuple[str, str, object]] = []
-    eng = Engine(cfg, lambda t, k, v: outs.append((t, k, v)), streets=_STREETS, clock=lambda: 0.0)
+    eng = Engine(cfg, lambda t, k, v: outs.append((t, k, v)), streets=_STREETS)
     run_stdin(eng, cfg, lines)
     seeded = {}
     for ln in lines:

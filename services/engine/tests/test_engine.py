@@ -19,6 +19,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ENGINE = HERE.parent
 REPO = ENGINE.parent.parent
 T0 = 1_780_000_000_000
+NOW = T0 + 24 * 3_600_000          # wall clock in tests: a day after the first event
 P = "hazardmesh_"
 # a road point on 80 Feet Road (Koramangala), inside the box
 LAT, LON = 12.951406, 77.621420
@@ -49,6 +50,7 @@ class Rec:
             name = TOPIC_SCHEMA[topic[len(P):]]
             errs = [e.message for e in V[name].iter_errors(value)]
             assert not errs, (topic, errs, value)
+            json.dumps(value, allow_nan=False)   # every produce must be strict JSON
         self.out.append((topic, key, value))
 
     def on(self, name):
@@ -58,7 +60,7 @@ class Rec:
 @pytest.fixture
 def eng(streets):
     rec = Rec()
-    e = Engine(Config(), rec, streets=streets, clock=lambda: T0 / 1000)
+    e = Engine(Config(), rec, streets=streets, clock=lambda: NOW / 1000)
     e.rec = rec
     return e
 
@@ -212,6 +214,49 @@ def test_bad_input_goes_to_dlq(eng, bad, reason):
     assert len(eng.rec.on("positions")) == 1
 
 
+def test_future_event_time_goes_to_dlq_and_keeps_watermark(eng):
+    eng.process(fix("VAN-09", NOW + 6 * 60_000, z=SEV2_Z))             # 6 min ahead of the wall clock
+    d = eng.rec.on("dlq")
+    assert [v["reason"] for _, v in d] == ["future_ts"] and eng.max_ts is None
+    eng.process(fix("VAN-08", NOW + 4 * 60_000, lat=12.93, lon=77.62))  # 4 min ahead: inside the skew, accepted
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):            # normal records still confirm
+        eng.process(fix(vid, NOW + 4 * 60_000 - 10_000 + i * 1000, z=SEV2_Z))
+    assert last_hazard(eng)["state"] == "confirmed" and len(eng.rec.on("dlq")) == 1
+
+
+def test_far_future_record_cannot_expire_everything(streets):
+    rec = Rec()
+    e = Engine(Config(), rec, streets=streets, clock=lambda: (T0 + 60_000) / 1000)
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):
+        e.process(fix(vid, T0 + i * 1000, z=SEV2_Z))
+    e.process(fix("VAN-09", T0 + 10 * 365 * 86_400_000))               # ten years ahead
+    e.process(fix("VAN-04", T0 + 5000, z=SEV2_Z))
+    e.rec = rec
+    assert last_hazard(e)["state"] == "confirmed" and last_hazard(e)["vans_confirming"] == 4
+    assert [v["reason"] for _, v in rec.on("dlq")] == ["future_ts"]
+
+
+@pytest.mark.parametrize("raw", [
+    '{"schema_version":1,"event_id":"VAN-01-x-0000001","vehicle_id":"VAN-01","event_ts_ms":1780000000000,'
+    '"lat":12.95,"lon":77.62,"speed_kmh":NaN,"heading_deg":90.0,"brake":false,"z_shock_g":0.1}',
+    '{"schema_version":1,"event_id":"VAN-01-x-0000002","vehicle_id":"VAN-01","event_ts_ms":1780000000000,'
+    '"lat":Infinity,"lon":77.62,"speed_kmh":30,"heading_deg":90.0,"brake":false,"z_shock_g":0.1}',
+])
+def test_nan_and_infinity_text_go_to_dlq(eng, raw):
+    eng.process(raw.encode())
+    d = eng.rec.on("dlq")
+    assert len(d) == 1 and d[0][1]["reason"] == "bad_json" and "non-finite" in d[0][1]["detail"]
+    assert eng.rec.on("positions") == []
+
+
+@pytest.mark.parametrize("field,val", [("speed_kmh", float("nan")), ("lat", float("inf")),
+                                       ("heading_deg", float("nan")), ("z_shock_g", float("-inf"))])
+def test_non_finite_numbers_in_objects_go_to_dlq(eng, field, val):
+    eng.process(fix(**{field: val}))
+    d = eng.rec.on("dlq")
+    assert len(d) == 1 and d[0][1]["reason"] in ("bad_type", "bad_speed") and eng.rec.on("positions") == []
+
+
 def test_normalise_drops_driver_id(eng):
     eng.process(fix(driver_id="D-123", driver_name="x"))
     assert eng.rec.on("dlq") == []
@@ -230,12 +275,12 @@ def test_health_counters(eng):
 
 def test_restore_from_state_topic(streets):
     rec = Rec()
-    e1 = Engine(Config(), rec, streets=streets, clock=lambda: T0 / 1000)
+    e1 = Engine(Config(), rec, streets=streets, clock=lambda: NOW / 1000)
     for i, vid in enumerate(["VAN-01", "VAN-02"]):
         e1.process(fix(vid, T0 + i * 1000, z=SEV2_Z))
     state = rec.on("hazard-state")[-1][1]
     rec2 = Rec()
-    e2 = Engine(Config(), rec2, streets=streets, clock=lambda: T0 / 1000)
+    e2 = Engine(Config(), rec2, streets=streets, clock=lambda: NOW / 1000)
     e2.rec = rec2
     e2.restore(state)
     e2.process(fix("VAN-03", T0 + 5000, z=SEV2_Z))

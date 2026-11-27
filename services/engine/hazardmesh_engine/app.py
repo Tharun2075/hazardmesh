@@ -9,7 +9,7 @@ import signal
 import sys
 import time
 
-from .engine import Config, Engine
+from .engine import Config, Engine, loads_strict
 
 log = logging.getLogger("hazardmesh.engine")
 
@@ -54,7 +54,7 @@ def run_stdin(engine: Engine, cfg: Config, lines) -> None:
         if not line:
             continue
         try:
-            obj = json.loads(line)
+            obj = loads_strict(line)
         except ValueError:
             engine.process(line, raw_topic)
             continue
@@ -93,7 +93,7 @@ def main(argv=None) -> int:
         for _, val in kafka_io.read_compacted(cfg.t("hazard-state")):
             if val:
                 try:
-                    engine.restore(json.loads(val))
+                    engine.restore(loads_strict(val))
                     n += 1
                 except (ValueError, KeyError, TypeError) as e:
                     log.warning("restore: skipped one state record (%s)", type(e).__name__)
