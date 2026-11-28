@@ -1,7 +1,7 @@
 # S1 check (27 Nov 2026, UTC)
 
 ## Offline, all pass
-- Counts at the precision fix 708a7e3 (27 Nov 2026; now sim 15, engine 47, advisor 13, gateway 41, archiver 18, fleet-health 35 passed); the counts below are kept as recorded.
+- Counts at the precision fix 708a7e3 (27 Nov 2026; now sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35 passed); the counts below are kept as recorded.
 - `cd services/sim && pytest -q`: 10 passed (sim output against schemas/raw.json + truth.json, inside box,
   1 Hz per van, unique event_ids, each of the 3 seeded potholes hit by >= 3 distinct vans in 15 simulated
   minutes with 30 vans, shocks only on hits/false shocks, deterministic per seed, inject dup/late/bad,

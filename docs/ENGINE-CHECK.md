@@ -1,7 +1,7 @@
 # ENGINE check (27 Nov 2026, UTC)
 
 ## Offline, all pass
-- Counts at the precision fix 708a7e3 (27 Nov 2026; now sim 15, engine 47, advisor 13, gateway 41, archiver 18, fleet-health 35 passed); the counts below are kept as recorded.
+- Counts at the precision fix 708a7e3 (27 Nov 2026; now sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35 passed); the counts below are kept as recorded.
 - `cd services/engine && pytest -q`: 35 passed, no network (fake emit, fake consumer, fake producer).
   Every record the engine writes is checked against its schema (hazard, dlq, position, health) and
   against strict JSON (no NaN / Infinity).

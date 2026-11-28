@@ -61,12 +61,12 @@ Deployments (the seven live nodes, as shown on the canvas):
 | hazardmesh-sim | Input Connector | 1.1.0 | 867d044 |
 | hazardmesh-engine | Transform | 1.3.0 | 867d044 |
 | hazardmesh-advisor | Transform | 1.1.0 | 557a501 |
-| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.6.0 | 5441b8e (road-desk export 726ed0b, wheels bundled) |
+| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.7.0 | cbe6f8a (vehicle_alert + /health fleet_health; road-desk export 726ed0b, wheels bundled) |
 | hazardmesh-archiver | Output Connector | 1.1.0 | d054947 |
 | hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
 | hazardmesh-fleet-health | Transform | 1.0.1 | 37d5346 (cleared-alert text, wheels bundled) |
 
-Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap. Fleet-health 1.0.0 was added on 2026-11-28 as a new seventh deployment; the other six nodes were not changed by that. The gateway later moved to 1.6.0 (road-desk export), and fleet-health to 1.0.1 (clearer cleared-alert text), each in place on the same deployment.
+Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap. Fleet-health 1.0.0 was added on 2026-11-28 as a new seventh deployment; the other six nodes were not changed by that. The gateway later moved to 1.6.0 (road-desk export), fleet-health to 1.0.1 (clearer cleared-alert text), then the gateway to 1.7.0 (fleet-health alerts on the dashboard and in `/health`), each in place on the same deployment.
 
 
 ![Condense canvas, 7 nodes running](shots/condense-canvas-7-running.png)

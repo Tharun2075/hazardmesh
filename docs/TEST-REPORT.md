@@ -6,7 +6,7 @@ Totals for E1-E17: 17 PASS, 0 FAIL, 0 PENDING.
 
 | id | command (short) | observed | result |
 |---|---|---|---|
-| E1 | `cd services/engine && pytest -q` | 47 passed (39 at the first run; 2 added by the precision fix 708a7e3, 6 by the harsh-braking commits; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. After the harsh-braking commits (2026-11-28): engine 47, sim 15, advisor 13, gateway 32, archiver 18 passed (now gateway 41, fleet-health 35). | PASS |
+| E1 | `cd services/engine && pytest -q` | 47 passed (39 at the first run; 2 added by the precision fix 708a7e3, 6 by the harsh-braking commits; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. After the harsh-braking commits (2026-11-28): engine 47, sim 15, advisor 13, gateway 32, archiver 18 passed (now gateway 47, fleet-health 35). | PASS |
 | E2 | `python tools/validate_schemas.py samples/good/*.json samples/bad/*.json` | every good sample valid, every bad sample rejected with its reason, "0 unexpected result(s)" | PASS |
 | E3 | `tools/kafka-check.sh topics` | 13 of 13 visible topics start with `hazardmesh_`; consumer groups `hazardmesh_engine`, `hazardmesh_s5check_engine`; no stray names. Tool fixed first, see note 1. | PASS |
 | E4 | `python tools/e2e.py --scenario pothole --trials 10 --ui <uuid>` run 3 times in a row | 10/10 trials each run. Event to Road desk row in the real UI DOM, p95 1074 / 357 / 1052 ms (max the same); to van toast p95 1079 / 947 / 1038 ms. Gate p95 <= 5000, max <= 10000. Gateway stages 4/4 running. Proof: `proof/e2e-20261127T202738Z.json`, `...T202835Z.json`, `...T202932Z.json` and the PNG beside each (map hexes, toast and "4/4 stages running" visible). | PASS |
@@ -24,6 +24,7 @@ Totals for E1-E17: 17 PASS, 0 FAIL, 0 PENDING.
 | E16 | page-probe at 390 and 1440 px, plus `brand-check` | Re-run 2026-11-27 20:38Z after `tabindex=0`, `role=region` and `aria-label` on `.hm-health` and `.hm-table-wrap`: axe passes at 390, 1440 and 390-dark. `brand-check web --lock ...BRAND.lock`: PASS (0 colour literals). Only residual probe errors come from the static preview having no gateway (404 on `/events`), not from the UI. | PASS |
 | E17 | fleet-health 1.0.0 live: `kafka_tool.py count <topic> --since-ms <11:18Z>`; Condense List view; `pytest -q` in `services/fleet-health` | Run 2026-11-28: 7 nodes Running, 0 Error; 6.7 min after start: 11 alerts on `hazardmesh_norm-telemetry` (about 1.6 per minute), dlq +0, 203 telemetry readings in; 31 unit tests passed. Alerts reuse the spare norm-telemetry topic (10-topic sandbox cap). | PASS |
 | E18 | gateway 1.6.0 live: `curl` on `/roaddesk.csv`, `/roaddesk.geojson`, `/health`, `/events` (25 s); Condense node versions; 20 timed requests per route | Run 2026-11-28 ~12:00Z: CSV 200 `text/csv`, Open311 header + 7 rows; GeoJSON 200 `application/geo+json`, FeatureCollection of 7 Points; 7 = confirmed hazards in the `/events` snapshot. `/health` same keys as baseline, 4/4 stages running; `/events` same event types. Dashboard bundle hash changed. SSE latency p95 48 ms (baseline 46-48 ms); HTTP p95 0.44 s from the Mac for both `/health` and `/roaddesk.csv`. 7 nodes Running, versions as in `docs/CONDENSE.md`. Shot: `docs/shots/condense-canvas-gw16.png`. | PASS |
+| E19 | gateway 1.7.0 live (fleet-health alerts): `curl` on `/health`, `/events` (40 s), `/roaddesk.csv`, `/roaddesk.geojson`; Condense node versions; SSE latency | Run 2026-11-28 ~16:08Z: `/health` keeps every old key and adds `fleet_health` with `alerts_last_10min` 16; `/events` carried `vehicle_alert` within 40 s, old event types unchanged; CSV and GeoJSON 200; SSE latency p95 46 ms (n=39, gate 2x 48 ms); HTTP `/health` 0.44 s; 7 nodes Running, 0 error; dashboard Vehicle health panel lists raised and cleared tyre alerts. Gateway suite 47 passed (41 old + 6 new: alert parse, bad record ignored, `/health` field, snapshot alerts). | PASS |
 
 Fix lines:
 - E15: fixed 20:38Z (see row above).
@@ -70,7 +71,7 @@ Test plan: `research/BRAKE-TESTS.md` (outside the repo). Unit tests, no network:
 | sim | 12 | 15 passed |
 | engine | 41 | 47 passed |
 | advisor | 11 | 13 passed |
-| gateway | 29 | 32 passed (now 41) |
+| gateway | 29 | 32 passed (now 47) |
 | archiver | 17 | 18 passed |
 | fleet-health | 0 | 31 passed (now 35) |
 

@@ -22,7 +22,11 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 ## Judges: check it yourself in 2 minutes
 1. Open the public dashboard (no login): `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`.
    Vans move, confirmed hazard cells appear, the health panel is green.
-2. Add `health` to that URL: it returns JSON with `"status":"ok"`, the Kafka state and the record count.
+2. Add `health` to that URL: it returns JSON with `"status":"ok"`, the Kafka state and the record count;
+   `fleet_health.alerts_last_10min` above 0 proves the seventh node (fleet-health) is alive.
+   The dashboard's Vehicle health panel shows the same alerts (raised / cleared, reading vs limit).
+   Add `roaddesk.csv` or `roaddesk.geojson` instead to download the road-desk queue for a city portal
+   (Open311 CSV, RFC 7946 GeoJSON).
 3. In the Condense console, workspace **HazardMesh** (the 2 organiser accounts are Environment Admin,
    see E9 in [docs/TEST-REPORT.md](docs/TEST-REPORT.md)): the pipeline canvas shows 7 nodes Running;
    click any node > Preview Logs to see its live count line.
@@ -242,7 +246,7 @@ calls this route and holds no token.
 ## Tests
 No network is needed; Kafka is faked. Run from the repo root inside the venv from path A; the loop
 installs each service's requirements plus `requirements-test.txt` (pytest) before testing it. Expected:
-sim 15, engine 47, advisor 13, gateway 41, archiver 18, fleet-health 35 passed (169 in total).
+sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35 passed (175 in total).
 ```
 for s in sim engine advisor gateway archiver fleet-health; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
 python tools/validate_schemas.py samples/good/*.json samples/bad/*.json    # good valid, every bad rejected
