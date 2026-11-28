@@ -5,6 +5,15 @@ runs as a deployed app in our Condense workspace, on the event's managed Kafka c
 browser and the MongoDB Atlas database that the archiver writes to are outside. This page lists each
 Condense feature we used and how. All data is synthetic.
 
+**Judges: check it yourself in 2 minutes**
+1. Public dashboard, no login: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/` (section 6).
+2. `/health` on the same URL: JSON with `"status":"ok"`, Kafka state and record count.
+3. Condense console, workspace **HazardMesh** (the 2 organiser accounts are Environment Admin, E9 in
+   [TEST-REPORT.md](TEST-REPORT.md)): canvas with 6 nodes Running; any node > Preview Logs shows its count line.
+4. Versions on the canvas against the table in section 2.
+5. Event Kafka dashboard (cluster Hackathon): Topics with the `hazardmesh_` prefix, and Consumer groups
+   with lag near 0 (section 7a).
+
 ## 1. Custom applications (5 nodes) and one Library node
 Our workspace Library offered five prebuilt connectors (Scania, Data Simulator, NATS to MongoDB,
 NATS to Apache Kafka, Apache Kafka to NATS) and no prebuilt transform utilities (no Split, Merge,
@@ -143,6 +152,27 @@ dashboard uses only relative URLs, so it works under any prefix.
   advisories) so the live state of each stage can be read in the console.
 - **Environment Variables** tab: read-only view of a deployment's settings with the password masked;
   Edit changes values or the version and redeploys.
+
+## 7a. Operating numbers
+Measured with `tools/kafka-check.sh lag` (read-only: lists the `hazardmesh_` consumer groups, reads
+committed offsets and high watermarks twice, 60 s apart). Two runs, about 3 minutes apart:
+
+| window start (UTC) | group | members | lag start -> end | input msg/s |
+|---|---|---|---|---|
+| 2026-11-28 10:32:27 (+66 s) | hazardmesh_engine | 1 | 0 -> 0 | raw-telemetry 30.0 |
+| 2026-11-28 10:32:27 (+66 s) | hazardmesh_archiver | 1 | 0 -> 0 | hazard-state 0.1, roaddesk-queue 0.0 |
+| 2026-11-28 10:36:01 (+66 s) | hazardmesh_engine | 1 | 25 -> 25 | raw-telemetry 30.0 |
+| 2026-11-28 10:36:01 (+66 s) | hazardmesh_archiver | 1 | 0 -> 0 | hazard-state 0.1, roaddesk-queue 0.0 |
+
+- Lag stays under one second of input and does not grow (25 messages at 30 msg/s is the engine's
+  auto-commit interval).
+- Other topics in the same windows: positions 30.0 msg/s, health 1.2, bg-telemetry 0.5, the rest 0.0-0.1.
+- The advisor and the gateway assign their partitions themselves and commit no offsets, so the broker
+  holds no group lag for them; their freshness shows in `/health` and on the dashboard health panel.
+- `hazardmesh_s5check_engine` is an idle leftover group from an earlier read-only check (0 members);
+  its growing lag is expected and nothing depends on it.
+
+![Kafka dashboard, consumer groups for the hazardmesh_ prefix](shots/kafka-lag.png)
 
 ## 8. Within the event's limits
 - 6 deployed nodes (5 custom apps and 1 Library node) out of the 10 allowed per workspace.

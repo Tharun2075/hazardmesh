@@ -6,6 +6,9 @@
   kafka_tool.py create [--dry-run]     create the topics in pipeline/topics.yaml (skips existing)
   kafka_tool.py tail TOPIC [-n N]      print the last N messages of TOPIC (name with or without prefix)
   kafka_tool.py count TOPIC [--since-ms MS]   messages in TOPIC (optionally since an event time)
+  kafka_tool.py lag [--window S]       per consumer group: committed lag at the start and end of a
+                                       S-second window (default 60), plus msg/s per topic in that window
+                                       (read only: AdminClient group offsets + topic watermarks)
 """
 from __future__ import annotations
 
@@ -210,6 +213,49 @@ def cmd_count(a) -> int:
     return 0
 
 
+def cmd_lag(a) -> int:
+    import time
+    from confluent_kafka import ConsumerGroupTopicPartitions
+    adm = admin()   # keep a reference: a temporary client is destroyed before .result() returns
+    groups = adm.list_consumer_groups(request_timeout=15).result()
+    gids = sorted(g.group_id for g in groups.valid if g.group_id.startswith(PREFIX))
+    desc = adm.describe_consumer_groups(gids, request_timeout=15) if gids else {}
+    members = {g: len(f.result().members) for g, f in desc.items()}
+    topics = sorted(t for t in adm.list_topics(timeout=15).topics if t.startswith(PREFIX))
+    c = consumer()
+    parts = {t: len(c.list_topics(t, timeout=15).topics[t].partitions) for t in topics}
+
+    def snap():
+        hi = {(t, p): wm[1] for t in topics for p, wm in enumerate(watermarks(c, t, parts[t]))}
+        lag = {}
+        for g in gids:
+            res = adm.list_consumer_group_offsets([ConsumerGroupTopicPartitions(g)], request_timeout=15)[g].result()
+            per: dict[str, int] = {}
+            for tp in res.topic_partitions:
+                if tp.offset >= 0 and (tp.topic, tp.partition) in hi:
+                    per[tp.topic] = per.get(tp.topic, 0) + max(0, hi[(tp.topic, tp.partition)] - tp.offset)
+            lag[g] = per
+        return time.time(), hi, lag
+
+    t0, hi0, lag0 = snap()
+    time.sleep(a.window)
+    t1, hi1, lag1 = snap()
+    dt = t1 - t0
+    rate = {t: sum(hi1[(t, p)] - hi0[(t, p)] for p in range(parts[t])) / dt for t in topics}
+    print(f"lag window {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t0))} +{dt:.0f}s")
+    print(f"{'group':32s} {'members':>7s} {'lag_start':>9s} {'lag_end':>7s}  topics (msg/s in)")
+    for g in gids:
+        tl = sorted(set(lag0[g]) | set(lag1[g]))
+        tops = ", ".join(f"{t[len(PREFIX):]} {rate[t]:.1f}/s" for t in tl) or "no committed offsets"
+        print(f"{g:32s} {members.get(g, 0):7d} {sum(lag0[g].values()):9d} {sum(lag1[g].values()):7d}  {tops}"
+              + ("  [idle leftover]" if not members.get(g) else ""))
+    print("note: advisor and gateway assign partitions themselves and commit no offsets, so the broker holds "
+          "no lag for them; groups with 0 members are idle leftovers")
+    print("topic msg/s: " + ", ".join(f"{t[len(PREFIX):]} {rate[t]:.1f}" for t in topics if rate[t] > 0))
+    c.close()
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -217,8 +263,9 @@ def main() -> int:
     p = sp.add_parser("create"); p.add_argument("--dry-run", action="store_true")
     p = sp.add_parser("tail"); p.add_argument("topic"); p.add_argument("-n", type=int, default=5)
     p = sp.add_parser("count"); p.add_argument("topic"); p.add_argument("--since-ms", type=int)
+    p = sp.add_parser("lag"); p.add_argument("--window", type=float, default=60.0)
     a = ap.parse_args()
-    return {"topics": cmd_topics, "create": cmd_create, "tail": cmd_tail, "count": cmd_count}[a.cmd](a)
+    return {"topics": cmd_topics, "create": cmd_create, "tail": cmd_tail, "count": cmd_count, "lag": cmd_lag}[a.cmd](a)
 
 
 if __name__ == "__main__":

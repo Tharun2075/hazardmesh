@@ -3,6 +3,7 @@
 #   tools/kafka-check.sh topics
 #   tools/kafka-check.sh tail raw-telemetry 5
 #   tools/kafka-check.sh count raw-telemetry [SINCE_MS]
+#   tools/kafka-check.sh lag [SECONDS]     (group lag + msg/s per topic over a window, default 60)
 #   tools/kafka-check.sh create            (topics from pipeline/topics.yaml)
 # Needs KAFKA_BOOTSTRAP, KAFKA_USER, KAFKA_PASSWORD (TOPIC_PREFIX optional). The password is never printed.
 # Our client password: KAFKA_PASSWORD="$(secret-get condense-kafka-sandbox hazardmesh-kafka)"
@@ -20,6 +21,7 @@ case "$cmd" in
   tail)   exec "$PY" "$ROOT/tools/kafka_tool.py" tail "${1:?topic}" -n "${2:-5}" ;;
   count)  if [ -n "${2:-}" ]; then exec "$PY" "$ROOT/tools/kafka_tool.py" count "${1:?topic}" --since-ms "$2";
           else exec "$PY" "$ROOT/tools/kafka_tool.py" count "${1:?topic}"; fi ;;
+  lag)    exec "$PY" "$ROOT/tools/kafka_tool.py" lag --window "${1:-60}" ;;
   create) exec "$PY" "$ROOT/tools/kafka_tool.py" create "$@" ;;
-  *) echo "usage: $0 topics | tail TOPIC [N] | count TOPIC [SINCE_MS] | create [--dry-run]" >&2; exit 2 ;;
+  *) echo "usage: $0 topics | tail TOPIC [N] | count TOPIC [SINCE_MS] | lag [SECONDS] | create [--dry-run]" >&2; exit 2 ;;
 esac

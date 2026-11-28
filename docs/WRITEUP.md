@@ -138,7 +138,7 @@ Details: [CONDENSE.md](CONDENSE.md).
   local Kafka, Condense). Architecture diagram in light and dark themes. Demo video under 5 minutes.
 
 ## Stack
-Condense (managed Kafka, custom applications, Expose HTTPs); Python 3.12 with confluent-kafka, h3,
+Condense (managed Kafka, custom applications, Expose HTTPs); Python (tested on 3.11 and 3.12; the Condense IDE image is 3.12) with confluent-kafka, h3,
 jsonschema, FastAPI, uvicorn and pymongo; MongoDB Atlas (free M0); JSON Schema draft 2020-12; dashboard in TypeScript with Vite, MapLibre
 GL, deck.gl and h3-js; OpenStreetMap data and OpenFreeMap tiles. Licences: [LICENCES.md](LICENCES.md).
 

@@ -19,6 +19,18 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 - Write-up: [docs/WRITEUP.md](docs/WRITEUP.md). Condense details: [docs/CONDENSE.md](docs/CONDENSE.md).
   Declarations (AI tools, licences, data): [DECLARATIONS.md](DECLARATIONS.md).
 
+## Judges: check it yourself in 2 minutes
+1. Open the public dashboard (no login): `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`.
+   Vans move, confirmed hazard cells appear, the health panel is green.
+2. Add `health` to that URL: it returns JSON with `"status":"ok"`, the Kafka state and the record count.
+3. In the Condense console, workspace **HazardMesh** (the 2 organiser accounts are Environment Admin,
+   see E9 in [docs/TEST-REPORT.md](docs/TEST-REPORT.md)): the pipeline canvas shows 6 nodes Running;
+   click any node > Preview Logs to see its live count line.
+4. Compare the node versions with the versions table in [docs/CONDENSE.md](docs/CONDENSE.md#2-pipeline-canvas).
+5. In the event's Kafka dashboard (cluster Hackathon): Topics shows the `hazardmesh_` topics filling
+   at about 30 msg/s; Consumer groups shows `hazardmesh_engine` and `hazardmesh_archiver` with 1 consumer
+   and lag near 0 (numbers in [docs/CONDENSE.md](docs/CONDENSE.md#7a-operating-numbers)).
+
 ![HazardMesh dashboard: live map of Bengaluru with moving vans, confirmed hazard cells, the van display and pipeline health](docs/shots/live-desktop-1440-dark.png)
 
 ## Architecture
@@ -76,7 +88,8 @@ Expose HTTPs, canvas, logs and observability): [docs/CONDENSE.md](docs/CONDENSE.
 - `docs/` architecture, write-up, Condense notes, check reports, licences, screenshots
 
 ## Dependencies
-- Python 3.12 for the services (each has `requirements.txt` and `requirements-test.txt`; main packages:
+- Python for the services, tested on Python 3.11 and 3.12 (the Condense IDE image is 3.12). Each has
+  `requirements.txt` and `requirements-test.txt` (main packages:
   confluent-kafka, h3, jsonschema, FastAPI, uvicorn, PyYAML).
 - Node.js 20+ and npm for the dashboard (`web/package.json`).
 - A Kafka cluster with SASL. On Condense this is the event's shared cluster; our ACL allows only topics
@@ -163,10 +176,10 @@ Live, sampled every 5 min for 2 h: never more than 1 false cell at a time (none 
 ## Reproduce the demo
 
 ### A. Offline, no Kafka (about 5 minutes)
-Needs Python 3.11 or newer (3.12 tested), and Node 20+ for the dashboard step.
+Needs Python 3.11 or newer (tested on Python 3.11 and 3.12; the Condense IDE image is 3.12), and Node 20+ for the dashboard step.
 ```
 gh repo clone Tharun2075/hazardmesh && cd hazardmesh   # or: git clone https://github.com/Tharun2075/hazardmesh.git
-python3.12 -m venv .venv && . .venv/bin/activate      # any python3.11+ works
+python3.12 -m venv .venv && . .venv/bin/activate      # python3.11 works too
 cd services/sim && pip install -r requirements.txt
 python -m hazardmesh_sim --dry-run --fast --duration 900 > /tmp/sim.jsonl   # 15 simulated minutes, ~27,000 lines
 cd ../engine && pip install -r requirements.txt
