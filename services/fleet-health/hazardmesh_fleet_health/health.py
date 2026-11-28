@@ -194,14 +194,20 @@ class FleetHealth:
         self.counts[f"{state}_{rule}"] += 1
         self.counts[state] += 1
         vid, ts_ms = r["vehicle_id"], int(round(r["ts_s"] * 1000))
-        msg = {
-            "low_tyre_pressure": f"Tyre {where} at {value:.1f} psi, under {thr:.1f} psi",
-            "tyre_imbalance": f"{where.capitalize()} axle tyres differ by {value:.1f} psi (limit {thr:.1f})",
-            "engine_overheat": f"Engine temperature {value:.0f} C, above {thr:.0f} C",
-            "low_fuel": f"Fuel at {value:.1f} %, under {thr:.0f} %",
-        }[rule]
         if state == "cleared":
-            msg = "Back to normal: " + msg[0].lower() + msg[1:]
+            msg = "Back to normal: " + {
+                "low_tyre_pressure": f"tyre {where} at {value:.1f} psi (limit {thr:.1f} psi)",
+                "tyre_imbalance": f"{where} axle tyres differ by {value:.1f} psi (limit {thr:.1f} psi)",
+                "engine_overheat": f"engine temperature {value:.0f} C (limit {thr:.0f} C)",
+                "low_fuel": f"fuel at {value:.1f} % (limit {thr:.0f} %)",
+            }[rule]
+        else:
+            msg = {
+                "low_tyre_pressure": f"Tyre {where} at {value:.1f} psi, under {thr:.1f} psi",
+                "tyre_imbalance": f"{where.capitalize()} axle tyres differ by {value:.1f} psi (limit {thr:.1f})",
+                "engine_overheat": f"Engine temperature {value:.0f} C, above {thr:.0f} C",
+                "low_fuel": f"Fuel at {value:.1f} %, under {thr:.0f} %",
+            }[rule]
         alert = {
             "schema_version": SCHEMA_VERSION, "alert_id": f"{vid}-{rule}-{ts_ms}", "vehicle_id": vid,
             "rule": rule, "state": state, "severity": 1 if state == "cleared" else (3 if rule == "engine_overheat" else 2),

@@ -236,3 +236,17 @@ def test_alerts_topic_from_env_routes_alerts():
     f = FleetHealth(c, lambda t, k, v: out.append((t, k, v)), clock=lambda: NOW)
     feed(f, [rec(temp=118, ts=NOW - 30 + i) for i in range(3)])
     assert [t for t, _, _ in out] == ["hazardmesh_norm-telemetry"]
+
+
+@pytest.mark.parametrize("bad, good, text", [
+    (dict(temp=112), dict(temp=70), "Back to normal: engine temperature 70 C (limit 105 C)"),
+    (dict(fuel=4), dict(fuel=60), "Back to normal: fuel at 60.0 % (limit 10 %)"),
+    (dict(tyres=(32, 32, 23.5, 23.0)), dict(tyres=(33, 33, 32.5, 32)), "Back to normal: tyre rearRight at 32.0 psi (limit 24.0 psi)"),
+    (dict(tyres=(30.0, 34.5, 32, 32)), dict(tyres=(32, 32.5, 32, 32)), "Back to normal: front axle tyres differ by 0.5 psi (limit 3.0 psi)"),
+])
+def test_cleared_message_names_value_and_limit(fh, bad, good, text):
+    feed(fh, [rec(ts=NOW - 100 + i * 8, **(bad if i < 3 else good)) for i in range(6)])
+    raised, cleared = alerts(fh)
+    assert raised["state"] == "raised" and cleared["state"] == "cleared"
+    assert cleared["message"] == text and "above" not in text and "under" not in text
+    assert not list(ALERT.iter_errors(cleared))
