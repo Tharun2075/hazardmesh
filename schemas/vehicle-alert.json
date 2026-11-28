@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Tharun2075/hazardmesh/schemas/vehicle-alert.json",
   "title": "hazardmesh vehicle maintenance alert",
-  "description": "One alert state change from hazardmesh-fleet-health (topic <prefix>vehicle-alerts, key = vehicle_id). A rule is raised after N of the last M readings break its threshold and cleared after C normal readings in a row.",
+  "description": "One alert state change from hazardmesh-fleet-health (topic <prefix>vehicle-alerts by default, FLEET_ALERTS_TOPIC; live sandbox: hazardmesh_norm-telemetry, key = vehicle_id). A rule is raised after N of the last M readings break its threshold and cleared after C normal readings in a row.",
   "type": "object",
   "properties": {
     "schema_version": {"type": "integer", "const": 1},

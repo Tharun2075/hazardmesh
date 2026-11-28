@@ -16,9 +16,12 @@ topics:
     schema: schemas/raw.json
     producer: hazardmesh-sim
   - name: norm-telemetry
+    # The sandbox caps a team at 10 visible topics, so the vehicle alerts reuse this spare topic
+    # (hazardmesh-fleet-health runs with FLEET_ALERTS_TOPIC=norm-telemetry); nothing else writes or reads it.
+    role: vehicle alerts
     key: vehicle_id
-    schema: schemas/raw.json
-    producer: Data Utility (normalise)
+    schema: schemas/vehicle-alert.json
+    producer: hazardmesh-fleet-health
   - name: clean-telemetry
     key: vehicle_id
     schema: schemas/raw.json
@@ -71,7 +74,3 @@ topics:
     schema: research only (Condense Library Data Simulator, Telematics type; see research/condense-live/BG-SIM.md)
     producer: Condense Library "Data Simulator" (Telematics), background traffic only
     consumers: hazardmesh-fleet-health (vehicle maintenance alerts; not read by the engine)
-  - name: vehicle-alerts
-    key: vehicle_id
-    schema: schemas/vehicle-alert.json
-    producer: hazardmesh-fleet-health

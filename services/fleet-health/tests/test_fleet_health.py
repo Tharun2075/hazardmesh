@@ -227,3 +227,12 @@ def test_run_loop_end_to_end():
     run(f, Config(), cons, sink, max_idle_polls=2)
     assert [t for t, _, _ in sink.sent] == ["hazardmesh_vehicle-alerts", "hazardmesh_dlq"]
     assert cons.closed and sink.flushed
+
+
+def test_alerts_topic_from_env_routes_alerts():
+    c = Config.from_env({"FLEET_ALERTS_TOPIC": "norm-telemetry"})
+    assert Config.from_env({}).alerts_topic == "vehicle-alerts"
+    out = []
+    f = FleetHealth(c, lambda t, k, v: out.append((t, k, v)), clock=lambda: NOW)
+    feed(f, [rec(temp=118, ts=NOW - 30 + i) for i in range(3)])
+    assert [t for t, _, _ in out] == ["hazardmesh_norm-telemetry"]

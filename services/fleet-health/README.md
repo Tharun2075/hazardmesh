@@ -12,7 +12,7 @@ telematics stream (synthetic data).
      low_fuel           fuel < 10 %
    raise when the rule held in N of the vehicle's last M readings (3 of 3)
    clear after C normal readings in a row (3)
-   --> <prefix>vehicle-alerts, key vehicle_id, schemas/vehicle-alert.json (state raised / cleared)
+   --> <prefix>${FLEET_ALERTS_TOPIC:-vehicle-alerts} (live sandbox: norm-telemetry, 10-topic cap), key vehicle_id, schemas/vehicle-alert.json (state raised / cleared)
    bad record --> <prefix>dlq, schemas/dlq.json, reason bad_json / missing_field / bad_type /
                   out_of_range / future_ts
 ```

@@ -26,6 +26,7 @@ MS_CUTOFF = 100_000_000_000   # a timestamp above this is already in millisecond
 @dataclass
 class Config:
     prefix: str = "hazardmesh_"
+    alerts_topic: str = "vehicle-alerts"  # name after the prefix; the live sandbox uses norm-telemetry (10-topic cap)
     placard_psi: float = 32.0         # cold inflation pressure the tyres should have
     low_tyre_pct: float = 25.0        # FMVSS 138: warn at 25 % or more below placard
     imbalance_psi: float = 3.0        # left/right difference on one axle
@@ -42,6 +43,7 @@ class Config:
         e = (env if env is not None else os.environ).get
         cfg = cls(
             prefix=e("TOPIC_PREFIX", "hazardmesh_"),
+            alerts_topic=e("FLEET_ALERTS_TOPIC", "vehicle-alerts"),
             placard_psi=float(e("FLEET_PLACARD_PSI", 32)),
             low_tyre_pct=float(e("FLEET_LOW_TYRE_PCT", 25)),
             imbalance_psi=float(e("FLEET_IMBALANCE_PSI", 3)),
@@ -209,7 +211,7 @@ class FleetHealth:
         }
         if where:
             alert["where"] = where
-        self.emit(self.cfg.t("vehicle-alerts"), vid, alert)
+        self.emit(self.cfg.t(self.cfg.alerts_topic), vid, alert)
 
     def dlq(self, reason: str, original, detail: str, source_topic: str = "") -> None:
         self.counts["dlq"] += 1

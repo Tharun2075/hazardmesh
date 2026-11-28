@@ -52,7 +52,7 @@ def main(argv=None) -> int:
     stop = {"flag": False}
     signal.signal(signal.SIGTERM, lambda *_: stop.update(flag=True))
     signal.signal(signal.SIGINT, lambda *_: stop.update(flag=True))
-    log.info("watching %s -> %s (raise %d of %d, clear after %d)", cfg.t("bg-telemetry"), cfg.t("vehicle-alerts"),
+    log.info("watching %s -> %s (raise %d of %d, clear after %d)", cfg.t("bg-telemetry"), cfg.t(cfg.alerts_topic),
              cfg.n, cfg.m, cfg.clear_n)
     run(fleet, cfg, consumer, sink, stop=lambda: stop["flag"])
     return 0 if sink.failed == 0 else 1
