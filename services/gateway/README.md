@@ -14,6 +14,11 @@ on the Mac: `tools/bundle_gateway.sh [out.tgz]` runs `npm ci && npm run build` i
   last accuracy), then live `van_position`, `latency_sample` (1/s), `hazard_cell`, `hazard_removed`,
   `roaddesk_row`, `advisory`, `topic_health` (1/s), `accuracy_stats` (10 s). `: ping` every 15 s.
 - `GET /health`: Kafka feed state, clients, counts, per-stage liveness.
+- `GET /roaddesk.csv` and `GET /roaddesk.geojson` (1.6.0): confirmed cells (potholes and harsh-braking hotspots)
+  for a city works portal, as Open311 GeoReport v2 fields (`service_request_id`, `service_code`, `service_name`,
+  `description`, `lat`, `long`, `address`, `requested_datetime`, `updated_datetime`, `status` open/closed) plus
+  `vans` and `data: synthetic`. CSV with a header row; GeoJSON is an RFC 7946 FeatureCollection of Points.
+  Built from the cells the gateway already holds (no extra Kafka reads); suspect cells are left out.
 - `POST /demo/inject` `{"scenario": "pothole"}` -> 202: three synthetic vans (VAN-901..903) report a
   shock at one road point 2.5 s apart on `<prefix>raw-telemetry`; the engine shows 1/3 -> 3/3. One per 10 s (else 429).
 - CORS from `ALLOWED_ORIGINS` (comma list; default `*` is for local dev only, set the UI origin when deployed). Port from `portNumber` (set by Condense "Expose HTTPs"), else `PORT`, else 8080.
@@ -42,7 +47,7 @@ curl -N localhost:8080/events
 ```
 
 ## Security
-- `/events`, `/sse`, `/health` are public and read-only on purpose: judges open the dashboard without a login,
+- `/events`, `/sse`, `/health`, `/roaddesk.csv`, `/roaddesk.geojson` are public and read-only on purpose: judges open the dashboard without a login,
   and all data is synthetic vans on OSM roads (no personal data). Limits: `SSE_MAX_CLIENTS`, and a bounded
   per-client queue (a client that falls behind is disconnected; the browser reconnects and gets a fresh snapshot).
 - `POST /demo/inject` is off by default (404, not in OpenAPI). On: header `X-Demo-Token` must equal `DEMO_TOKEN`

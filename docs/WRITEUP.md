@@ -102,6 +102,28 @@ Details: [CONDENSE.md](CONDENSE.md).
   a vehicle and never scores drivers. Emergencies stay with 112, a control room and the AIS-140
   emergency button.
 
+### What the city gets
+- Two downloads from the gateway: `GET /roaddesk.csv` and `GET /roaddesk.geojson` (RFC 7946). They list
+  confirmed cells only, using Open311 GeoReport v2 field names (`service_request_id`, `service_code`,
+  `lat`/`long`, `address`, `requested_datetime`, `status`, ...), plus the number of confirming vans. A
+  works portal or a GIS tool can import them without custom code. Every row is marked `data: synthetic`.
+- The road desk still decides. The file is a de-duplicated queue: one row per cell, not one row per
+  complaint. For scale, BBMP recorded 16,940 potholes between April and 19 December 2024 and had fixed
+  9,442 of them ([New Indian Express](https://www.newindianexpress.com/states/karnataka/2024/Dec/23/bbmp-fixes-9442-potholes-from-april-to-december-this-year-rs-42-crore-spent-annually-on-repairs)).
+  Bengaluru jet-patcher repairs are estimated at Rs 1,448 per square metre
+  ([Times of India](https://timesofindia.indiatimes.com/city/bengaluru/bengaluru-central-corporation-fixes-190-potholes-using-jet-patchers/articleshow/134946009.cms)).
+- Cost-saved estimate for the fleet: damage per hit × hits avoided. This is an illustration, not a forecast.
+  | input | value | source |
+  |---|---|---|
+  | hits after the pothole was confirmed, per confirmed pothole per hour | 14.7 (132 of 163 hits, 81%) | measured on the simulator: 30 vans, 1 simulated hour, seeds 42/7/99. This is an upper bound, because the simulator routes half of all trips past a seeded pothole |
+  | share of warned drivers who avoid the hit | 50% | assumption |
+  | share of hits that need a repair | 10% | assumption |
+  | repair cost per damaged vehicle | Rs 10,000-30,000 | sedan figure from auto industry surveys ([India Today](https://www.indiatoday.in/business/story/pothole-accident-monsoon-bad-roads-loss-of-life-legal-remedy-lawyers-cases-government-compensation-2787044-2025-09-14)), used as a proxy for vans (assumption) |
+
+  14.7 × 0.5 × 0.1 = 0.735 avoided repairs per confirmed pothole per simulated hour of 30-van traffic,
+  or Rs 7,350-22,050. Change any input and the result scales linearly. We found no published per-hit repair
+  cost for vans or two-wheelers in India.
+
 ## 3. Technical completeness (20)
 - **Event-time processing**: watermark with 30 s allowed lateness; later records go to the DLQ as `late`;
   records more than 5 minutes ahead of the wall clock go to the DLQ as `future_ts` and never move the

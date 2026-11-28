@@ -78,7 +78,8 @@ Expose HTTPs, canvas, logs and observability): [docs/CONDENSE.md](docs/CONDENSE.
 - `services/sim/` telemetry simulator (Condense Input Connector)
 - `services/engine/` validate, DLQ, dedupe, watermark, H3 window, 3-van confirm, TTL, routing (Transform)
 - `services/advisor/` positions x confirmed hazards -> advisories (Transform)
-- `services/gateway/` FastAPI: Kafka -> one SSE stream, serves the dashboard, `/health` (Output Connector)
+- `services/gateway/` FastAPI: Kafka -> one SSE stream, serves the dashboard, `/health`, and the city export
+  `GET /roaddesk.csv` / `GET /roaddesk.geojson` (Open311 GeoReport v2 fields, RFC 7946 GeoJSON) (Output Connector)
 - `services/archiver/` road-desk queue and hazard state -> MongoDB Atlas, upsert per cell (Output Connector)
 - `services/fleet-health/` Condense Data Simulator telemetry -> per-vehicle maintenance alerts (Transform)
 - `web/` the dashboard (Vite + TypeScript, MapLibre GL, deck.gl, h3-js); contract in `web/CONTRACT.md`

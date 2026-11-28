@@ -3,6 +3,8 @@
 GET /events (alias /sse): `snapshot` first, then live events; `: ping` every 15 s. Public and read-only by
 design (synthetic vans on OSM roads, no personal data); bounded by SSE_MAX_CLIENTS and a per-client queue
 (a client that falls behind is disconnected, its browser reconnects and gets a fresh snapshot).
+GET /roaddesk.geojson, /roaddesk.csv: confirmed potholes and braking hotspots as Open311-style rows for a
+city works portal (civic.py), read from the cells already in memory.
 POST /demo/inject: off unless GATEWAY_DEMO_INJECT=1 (404 when off); needs X-Demo-Token == DEMO_TOKEN.
 ROOT_PATH: optional path prefix (Condense Expose HTTPs serves at https://app.condense.io/<deployment-uuid>);
 routes answer both with and without it.
@@ -25,7 +27,9 @@ from typing import Callable
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+
+from . import civic
 
 from .demo import DEMO_VANS, RateLimit, pothole_records, raw_validator
 from .state import Config, State
@@ -224,6 +228,19 @@ def create_app(cfg: Config | None = None, settings: Settings | None = None, feed
                 "kafka": feed.status.as_dict() if feed is not None else {"state": "off"},
                 "clients": len(bc), "clients_dropped": bc.dropped, "vans": len(state.vans), "cells": len(state.cells),
                 "bad_records": state.bad, "stages": h.get("stages", state.stage_states())}
+
+    def civic_rows() -> list[dict]:
+        with state.lock:
+            return civic.requests(state.cells, state.confirmed_at, state.now_ms())
+
+    @app.get("/roaddesk.geojson")
+    def roaddesk_geojson():
+        return JSONResponse(civic.geojson(civic_rows()), media_type="application/geo+json")
+
+    @app.get("/roaddesk.csv")
+    def roaddesk_csv():
+        return Response(civic.to_csv(civic_rows()), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="hazardmesh-roaddesk.csv"'})
 
     validate_raw = raw_validator()
 

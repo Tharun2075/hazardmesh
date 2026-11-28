@@ -474,6 +474,19 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
   );
   deskCard.appendChild(deskNote);
 
+  // Civic export: the gateway serves confirmed cells as Open311-style rows (relative urls, like `events`).
+  const exportRow = el('div');
+  exportRow.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px';
+  exportRow.appendChild(el('span', 'hm-muted-text', 'Download for city portal'));
+  for (const [label, file] of [['CSV', 'roaddesk.csv'], ['GeoJSON', 'roaddesk.geojson']]) {
+    const a = el('a', 'hm-btn hm-btn--accent', label);
+    a.href = file;
+    a.download = `hazardmesh-${file}`;
+    a.style.textDecoration = 'none';
+    exportRow.appendChild(a);
+  }
+  deskCard.appendChild(exportRow);
+
   const tableWrap = el('div', 'hm-table-wrap');
   tableWrap.setAttribute('role', 'region');
   tableWrap.setAttribute('aria-label', 'Road desk queue');

@@ -98,6 +98,7 @@ class State:
         self.vans: OrderedDict[str, dict] = OrderedDict()
         self.cells: dict[str, dict] = {}
         self.removed: OrderedDict = OrderedDict()   # cell_id -> last_seen_ms at its tombstone
+        self.confirmed_at: dict[str, int] = {}      # cell key -> event_ts_ms of its first confirmed record (civic export)
         self.seeded: OrderedDict[str, tuple] = OrderedDict()   # hazard_id -> (lat, lon)
         self.seeded_brake: OrderedDict[str, tuple] = OrderedDict()   # harsh-braking hotspots, same shape
         self.stage_seen: dict[str, int] = {}
@@ -197,6 +198,8 @@ class State:
         now = self.now_ms()
         cell["gateway_ts_ms"] = now
         self.cells[cid] = cell
+        if cell["state"] == "confirmed":
+            self.confirmed_at.setdefault(cid, cell["event_ts_ms"])
         self._cap_cells()
         events = [("hazard_cell", cell)]
         if cell["severity"] >= 2 and "type" not in cell:   # road desk gets potholes only
@@ -205,6 +208,7 @@ class State:
 
     def _remove_cell(self, cid: str) -> list:
         old = self.cells.pop(cid, None)
+        self.confirmed_at.pop(cid, None)
         if old is None:
             return []
         self.removed[cid] = old["last_seen_ms"]
@@ -217,6 +221,7 @@ class State:
         if len(self.cells) > self.cfg.max_cells:
             for cid in sorted(self.cells, key=lambda c: self.cells[c]["last_seen_ms"])[:len(self.cells) - self.cfg.max_cells]:
                 del self.cells[cid]
+                self.confirmed_at.pop(cid, None)
 
     @staticmethod
     def _roaddesk_row(cell: dict) -> dict:
