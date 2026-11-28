@@ -146,6 +146,15 @@ harsh braking 1 of 3 confirmed, precision 1.0, recall 0.33, because 15 minutes o
 for every hotspot. Over 60 simulated minutes (`--duration 3600`) braking scores precision 1.0 in three
 seeds with recall 1.0, 0.67 and 1.0. The score command prints one line per type.
 
+Why braking recall starts lower than pothole recall: harsh braking is sparse. A van that passes a
+hotspot brakes hard only some of the time, so in the first 15 minutes fewer than 3 distinct vans may
+brake in a hotspot cell, and that hotspot is not yet confirmed. Offline (default seed) braking is 1/3 at
+15 simulated minutes and 3/3 at 60. Live on Condense, read from the public `/events` accuracy card every
+10 min from 03:07Z to 04:09Z on 2026-11-28 (7 samples, 15-min scoring window, sim running since 02:14Z):
+braking TP 2 FP 0 FN 1 (recall 0.667) in the first sample, then FN 0 and recall 1.0 in the other 6
+(TP 3-4 cells, FP 0 in all 7); potholes recall 1.0 and FP 0 in all 7. TP counts cells, so it can exceed
+the 3 hotspots.
+
 Live, sampled every 5 min for 2 h: never more than 1 false cell at a time (none in 68% of samples), recall 100% (potholes, public dashboard; see [docs/TEST-REPORT.md](docs/TEST-REPORT.md)).
 
 ## Reproduce the demo

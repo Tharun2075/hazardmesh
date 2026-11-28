@@ -55,8 +55,10 @@ Details: [CONDENSE.md](CONDENSE.md).
 - **Library Data Simulator** (`bg-telemetry`, one message per 2 s): background load beside our own
   traffic; nothing reads it.
 - **Kafka on the managed cluster**: topics and consumer groups all carry our ACL prefix `hazardmesh_`;
-  every topic has a JSON Schema and is declared in `pipeline/topics.yaml`. The S1 check recorded all 11
-  topics created with the prefix and no unprefixed topics or groups (source: [S1-CHECK.md](S1-CHECK.md)).
+  every topic has a JSON Schema and is declared in `pipeline/topics.yaml`. `pipeline/topics.yaml` declares 13
+  topics; the S1 check found the 11 that existed then all carrying the prefix, with no unprefixed topics
+  or groups (source: [S1-CHECK.md](S1-CHECK.md)), and the later E3 check saw 13 of 13 visible topics with
+  the prefix ([TEST-REPORT.md](TEST-REPORT.md)).
 - **Dead-letter topic** for bad, late and future records with a reason, shown live as "DLQ n / 15 min".
 - **Compacted state topic** (`hazard-state`, keyed by cell): restart and redeploy restore state with no
   duplicate hazards; a page reload gets the same hazards at once.
@@ -81,6 +83,11 @@ Details: [CONDENSE.md](CONDENSE.md).
   potholes, precision 1.000 (source: [ENGINE-CHECK.md](ENGINE-CHECK.md)). Recall over all seeded potholes
   was 0.567 with 30 vans and 0.867 with 60 vans, because recall depends on how many distinct vans pass a
   pothole (same source).
+- Harsh-braking recall starts lower because hard braking is sparse: in the first 15 minutes fewer than
+  3 distinct vans may brake in a hotspot cell. Offline (default seed) braking is 1/3 at 15 simulated
+  minutes and 3/3 at 60. Live on Condense, 7 readings of the public accuracy card every 10 min,
+  2026-11-28 03:07Z-04:09Z (15-min scoring window): braking recall 0.667 (TP 2, FN 1) in the first
+  reading and 1.0 in the other 6, FP 0 in all 7; potholes recall 1.0, FP 0 in all 7.
 - Human in the loop: the road desk reviews each cell; HazardMesh never dispatches crews, never controls
   a vehicle and never scores drivers. Emergencies stay with 112, a control room and the AIS-140
   emergency button.
