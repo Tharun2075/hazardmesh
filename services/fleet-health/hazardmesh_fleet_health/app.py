@@ -7,6 +7,7 @@ import signal
 import sys
 import time
 
+from . import __version__
 from .health import Config, FleetHealth
 
 log = logging.getLogger("hazardmesh.fleet-health")
@@ -28,6 +29,9 @@ def run(fleet: FleetHealth, cfg: Config, consumer, sink, stop=lambda: False, max
             else:
                 idle = 0
                 fleet.on_record(msg.value(), msg.key(), msg.topic())
+                store = getattr(consumer, "store", None)
+                if store is not None:
+                    store(msg)   # commit only what was processed
             now = time.monotonic()
             if now - last_log >= 30:
                 log.info("counts %s vehicles=%d", dict(fleet.counts), len(fleet.vehicles))
@@ -47,12 +51,11 @@ def main(argv=None) -> int:
 
     sink = kafka_io.KafkaSink("hazardmesh-fleet-health")
     fleet = FleetHealth(cfg, sink.send)
-    consumer = kafka_io.AssignedConsumer(cfg.t("fleet-health"), begin=[], end=[cfg.t("bg-telemetry")],
-                                         client_id="hazardmesh-fleet-health")
+    consumer = kafka_io.GroupConsumer(cfg.t("fleet-health"), [cfg.t("bg-telemetry")], client_id="hazardmesh-fleet-health")
     stop = {"flag": False}
     signal.signal(signal.SIGTERM, lambda *_: stop.update(flag=True))
     signal.signal(signal.SIGINT, lambda *_: stop.update(flag=True))
-    log.info("watching %s -> %s (raise %d of %d, clear after %d)", cfg.t("bg-telemetry"), cfg.t(cfg.alerts_topic),
-             cfg.n, cfg.m, cfg.clear_n)
+    log.info("fleet-health %s watching %s (group %s) -> %s (raise %d of %d, clear after %d)", __version__,
+             cfg.t("bg-telemetry"), consumer.group, cfg.t(cfg.alerts_topic), cfg.n, cfg.m, cfg.clear_n)
     run(fleet, cfg, consumer, sink, stop=lambda: stop["flag"])
     return 0 if sink.failed == 0 else 1

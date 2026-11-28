@@ -20,8 +20,8 @@ Duplicate or out-of-order readings for a vehicle are counted and ignored. Memory
 vehicles). Decision support only.
 
 Env: `KAFKA_BOOTSTRAP`, `KAFKA_USER`, `KAFKA_PASSWORD` (SASL_PLAINTEXT, SCRAM-SHA-512), `TOPIC_PREFIX`
-(default `hazardmesh_`), consumer group `<prefix>fleet-health` (partitions assigned by the app, read
-from the end, no commits).
+(default `hazardmesh_`), consumer group `<prefix>fleet-health` (joins the group, starts at the end the
+first time, commits each offset after the record is processed; `FLEET_GROUP_ID` and `FLEET_OFFSET_RESET` override).
 Optional: `FLEET_PLACARD_PSI` (32), `FLEET_LOW_TYRE_PCT` (25), `FLEET_IMBALANCE_PSI` (3),
 `FLEET_OVERHEAT_C` (105), `FLEET_LOW_FUEL_PCT` (10), `FLEET_N` (3), `FLEET_M` (3), `FLEET_CLEAR_N` (3),
 `FLEET_FUTURE_SKEW_S` (300), `FLEET_MAX_VEHICLES` (50000).

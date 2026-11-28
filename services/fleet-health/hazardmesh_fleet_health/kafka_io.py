@@ -34,56 +34,39 @@ def _on_error(err) -> None:
         sys.exit(3)
 
 
-class AssignedConsumer:
-    """Consumer that assigns partitions itself: `begin` topics from the start (compacted state),
-    `end` topics from now (live). Topics missing at start are retried every 30 s."""
+def group_conf(group: str, client_id: str, env=None) -> dict:
+    """Consumer-group settings (no credentials): join `group`, store each offset after the record is
+    processed and let librdkafka commit the stored offsets every 2 s (same cadence as the engine)."""
+    env = os.environ if env is None else env
+    return {"group.id": env.get("FLEET_GROUP_ID") or group, "client.id": client_id,
+            "auto.offset.reset": env.get("FLEET_OFFSET_RESET", "latest"),
+            "enable.auto.commit": True, "auto.commit.interval.ms": 2000, "enable.auto.offset.store": False,
+            "session.timeout.ms": 30000}
 
-    def __init__(self, group: str, begin: list[str], end: list[str], client_id: str):
+
+class GroupConsumer:
+    """Subscribes `topics` in a consumer group, so the broker tracks our lag. Call store(msg) once a
+    record is processed; the stored offset is committed within 2 s (and on close)."""
+
+    def __init__(self, group: str, topics: list[str], client_id: str):
         from confluent_kafka import Consumer
 
         conf = base_conf(client_id)
-        conf.update({"group.id": group, "enable.auto.commit": False, "auto.offset.reset": "latest",
-                     "session.timeout.ms": 30000, "error_cb": _on_error})
+        conf.update(group_conf(group, client_id))
+        conf["error_cb"] = _on_error
+        self.group = conf["group.id"]
         self.c = Consumer(conf)
-        self.begin, self.end = list(begin), list(end)
-        self.assigned: set[str] = set()
-        self._next_meta = 0.0
-
-    def _assign_missing(self) -> None:
-        import time
-
-        from confluent_kafka import OFFSET_BEGINNING, OFFSET_END, KafkaException, TopicPartition
-
-        if time.monotonic() < self._next_meta:
-            return
-        self._next_meta = time.monotonic() + 30
-        want = [t for t in self.begin + self.end if t not in self.assigned]
-        if not want:
-            return
-        try:
-            md = self.c.list_topics(timeout=10)
-        except KafkaException as e:
-            log.warning("metadata failed: %s", e)
-            return
-        parts = []
-        for t in want:
-            tm = md.topics.get(t)
-            if tm is None or tm.error is not None:
-                log.warning("topic %s not available yet; retry in 30 s", t)
-                continue
-            off = OFFSET_BEGINNING if t in self.begin else OFFSET_END
-            parts += [TopicPartition(t, p, off) for p in tm.partitions]
-            self.assigned.add(t)
-        if parts:
-            self.c.incremental_assign(parts)
-            log.info("assigned %s", sorted({p.topic for p in parts}))
+        self.c.subscribe(list(topics), on_assign=lambda _c, ps: log.info(
+            "group %s assigned %s", self.group, sorted((p.topic, p.partition) for p in ps)))
 
     def poll(self, timeout: float):
-        self._assign_missing()
         return self.c.poll(timeout)
 
+    def store(self, msg) -> None:
+        self.c.store_offsets(message=msg)
+
     def close(self) -> None:
-        self.c.close()
+        self.c.close()   # commits the last stored offsets and leaves the group
 
 
 class KafkaSink:

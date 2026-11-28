@@ -250,3 +250,29 @@ def test_cleared_message_names_value_and_limit(fh, bad, good, text):
     assert raised["state"] == "raised" and cleared["state"] == "cleared"
     assert cleared["message"] == text and "above" not in text and "under" not in text
     assert not list(ALERT.iter_errors(cleared))
+
+
+def test_group_conf_joins_committing_group():
+    from hazardmesh_fleet_health.kafka_io import group_conf
+    c = group_conf("hazardmesh_fleet-health", "hazardmesh-fleet-health", env={})
+    assert c["group.id"] == "hazardmesh_fleet-health" and c["auto.offset.reset"] == "latest"
+    assert c["enable.auto.commit"] is True and c["auto.commit.interval.ms"] == 2000
+    assert c["enable.auto.offset.store"] is False   # offsets stored only after processing
+    assert group_conf("g", "c", env={"FLEET_GROUP_ID": "other"})["group.id"] == "other"
+
+
+class StoringConsumer(FakeConsumer):
+    def __init__(self, msgs, sink):
+        super().__init__(msgs)
+        self.sink, self.stored = sink, []
+    def store(self, msg): self.stored.append((msg, len(self.sink.sent)))
+
+
+def test_run_stores_offset_after_each_record_is_processed():
+    sink = FakeSink()
+    f = FleetHealth(Config(), sink.send, clock=lambda: NOW)
+    msgs = [FakeMsg(json.dumps(rec(ts=NOW - 30 + i * 10, temp=112)).encode()) for i in range(3)] + [FakeMsg(b"x")]
+    cons = StoringConsumer(msgs, sink)
+    run(f, Config(), cons, sink, max_idle_polls=2)
+    assert [m for m, _ in cons.stored] == msgs
+    assert [n for _, n in cons.stored] == [0, 0, 1, 2]   # alert / dlq sent before the offset is stored
