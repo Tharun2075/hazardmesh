@@ -7,7 +7,11 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The Condense builder cannot reach PyPI, so tools/bundle_gateway.sh vendors the linux wheels into wheels/ (empty in git):
+#   pip download -r requirements.txt --platform manylinux_2_28_x86_64 --python-version 3.11 --only-binary=:all: -d wheels
+COPY wheels/ wheels/
+RUN if ls wheels/*.whl >/dev/null 2>&1; then pip install --no-cache-dir --no-index --find-links wheels -r requirements.txt; \
+    else pip install --no-cache-dir --default-timeout=120 --retries 10 -r requirements.txt; fi && rm -rf wheels
 COPY hazardmesh_gateway/ hazardmesh_gateway/
 # The dashboard build (web/dist). Without the bundle step it holds only .gitkeep and "/" answers 404 (API still works).
 COPY static/ static/
