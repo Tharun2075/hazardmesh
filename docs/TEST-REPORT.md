@@ -6,7 +6,7 @@ Totals for E1-E16: 16 PASS, 0 FAIL, 0 PENDING.
 
 | id | command (short) | observed | result |
 |---|---|---|---|
-| E1 | `cd services/engine && pytest -q` | 41 passed (39 at the first run; 2 added by the precision fix 708a7e3; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. | PASS |
+| E1 | `cd services/engine && pytest -q` | 41 passed (39 at the first run; 2 added by the precision fix 708a7e3; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. After the harsh-braking commits (2026-11-28): engine 47, sim 15, advisor 13, gateway 32, archiver 18 passed. | PASS |
 | E2 | `python tools/validate_schemas.py samples/good/*.json samples/bad/*.json` | every good sample valid, every bad sample rejected with its reason, "0 unexpected result(s)" | PASS |
 | E3 | `tools/kafka-check.sh topics` | 13 of 13 visible topics start with `hazardmesh_`; consumer groups `hazardmesh_engine`, `hazardmesh_s5check_engine`; no stray names. Tool fixed first, see note 1. | PASS |
 | E4 | `python tools/e2e.py --scenario pothole --trials 10 --ui <uuid>` run 3 times in a row | 10/10 trials each run. Event to Road desk row in the real UI DOM, p95 1074 / 357 / 1052 ms (max the same); to van toast p95 1079 / 947 / 1038 ms. Gate p95 <= 5000, max <= 10000. Gateway stages 4/4 running. Proof: `proof/e2e-20261127T202738Z.json`, `...T202835Z.json`, `...T202932Z.json` and the PNG beside each (map hexes, toast and "4/4 stages running" visible). | PASS |
@@ -16,7 +16,7 @@ Totals for E1-E16: 16 PASS, 0 FAIL, 0 PENDING.
 | E8 | `python tools/score.py --minutes 15` | 3 potholes in scope (3 confirmable), 5 confirmed cells, TP 5, FP 0, FN 0, false-alarm rate 0.0 %, recall 100.0 % (54 injected e2e cells left out). Same figures shown in the UI accuracy panel. Printed, no threshold. | PASS |
 | E9 | organisers listed in workspace members (console members page) | The 2 organiser accounts are Environment Admin in workspace HazardMesh (the role that lets them see and edit the pipeline). No organiser email address appears anywhere in the repo. | PASS |
 | E10 | `gitleaks detect --source . --no-banner`; grep for broker host and password value | 0 leaks after allowlisting 1 false positive (README placeholder `KAFKA_PASSWORD=<client password>`, fingerprint in `.gitleaksignore`); broker host: 0 matches in tree and in git history; password value: 0 files | PASS |
-| E11 | `tools/guard-scan.sh README.md docs video/SCRIPT.md web/src` | 0 STAY-AWAY hits; all 9 required MUST-ACKNOWLEDGE sets hit; 2 optional sets (EV, consent) not hit, informational. `video/SCRIPT.md` does not exist yet, so the video script is not scanned. Tool changed, see note 2. | PASS |
+| E11 | `tools/guard-scan.sh README.md docs video/SCRIPT.md web/src` | 0 STAY-AWAY hits; all 9 required MUST-ACKNOWLEDGE sets hit; 2 optional sets (EV, consent) not hit, informational. The video script exists at `video/SCRIPT.md` in the contest folder, outside this repo, so it is not scanned from a repo checkout. Tool changed, see note 2. | PASS |
 | E12 | `git log --reverse --format=%cI \| head -1` | 2026-11-27T19:32:35+01:00 = 18:32:35Z, after 18:30Z | PASS |
 | E13 | `ffprobe ... video/hazardmesh.mp4` | 4:15 (255.09 s), 1920x1080 H.264 + AAC, -16.3 LUFS; frames checked: no emails, no uuid, no clipped text; AI voice disclosed on closing card | PASS |
 | E14 | clean clone, README only (path A), hazard on UI within 15 min | First run FAIL: `sim --fast` ran ahead of the wall clock, so the engine's watermark treated the replayed points as late. Fixed in e69e72b (`--fast` offline mode only). Re-run on a clean `gh` clone following README path A: seeded 3, confirmed 3, precision 1.0, recall 1.0. | PASS after fix e69e72b |
@@ -51,7 +51,7 @@ Before / after on the public dashboard (15-minute window):
 | 22:07-22:23, after the fix | 7 | 1 | 0 | 0.875 | 1.0 |
 | 22:24 | 7 | 0 | 0 | 1.0 | 1.0 |
 
-The single false cell seen between 22:07 and 22:23 was not traced; it was gone at 22:24. These live figures are one short window, not a long run. The offline replay (README path A) still gives precision 1.0 and recall 1.0. Accuracy is measured against the simulator's own ground truth only.
+The single false cell seen between 22:07 and 22:23 was not traced; it was gone at 22:24. Live, sampled every 5 min for 2 h: never more than 1 false cell at a time (none in 68% of samples), recall 100% (potholes, public dashboard card, 25 samples 2026-11-27 23:27Z to 2026-11-28 01:35Z). The offline replay (README path A) still gives precision 1.0 and recall 1.0. Accuracy is measured against the simulator's own ground truth only.
 
 Notes on tool changes (the pass criteria were not changed):
 1. `tools/kafka_tool.py`: the consumer-group listing used a temporary admin client that was destroyed before the result came back, so it always printed "none". It now keeps the client and raises on listing errors. Also added `read_range()`, used by `tools/e2e.py` and `tools/score.py`.
@@ -83,3 +83,7 @@ Offline replay (README path A, default seed, 15 simulated minutes):
 60 simulated minutes, harsh braking: seed default 3/3 (P 1.0, R 1.0), seed 42 2/3 (P 1.0, R 0.67),
 seed 7 3/3 (P 1.0, R 1.0). Pothole truth with braking switched off (`--hotspots 0 --harsh-p 0
 --false-brake 0`) is identical to the old stream (sim test `test_braking_off_leaves_pothole_truth_unchanged`).
+
+Live on Condense after the in-place update (2026-11-28, sim switched 02:14Z, public dashboard card):
+5 min potholes TP 4 FP 0 FN 0, braking TP 0 FN 3 (4 suspect); 10 min potholes 4/0/0, braking TP 1 FP 0 FN 2;
+20 min potholes 4/0/0, braking TP 2 FP 0 FN 1 (recall 66.7%, no false braking cell).

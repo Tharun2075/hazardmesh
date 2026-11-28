@@ -47,16 +47,15 @@ Deployments (the six live nodes, as shown on the canvas):
 
 | name | Condense type | version | built from commit |
 |---|---|---|---|
-| hazardmesh-sim | Input Connector | 1.0.0 | 14f72ed (later sim commits change only the README and tests; see DEPLOY notes) |
-| hazardmesh-engine | Transform | 1.2.0 | 708a7e3 |
-| hazardmesh-advisor | Transform | 1.0.0 | 1537c08 |
-| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.3.0 | 708a7e3 |
-| hazardmesh-archiver | Output Connector | 1.0.0 | b35d5e2 |
+| hazardmesh-sim | Input Connector | 1.1.0 | 867d044 |
+| hazardmesh-engine | Transform | 1.3.0 | 867d044 |
+| hazardmesh-advisor | Transform | 1.1.0 | 557a501 |
+| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.4.0 | 6d8fff9 (dashboard from 8ea5a54) |
+| hazardmesh-archiver | Output Connector | 1.1.0 | d054947 |
 | hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
 
-Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md).
+Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL.
 
-The sim pod predates e69e72b, which only touches the `--fast` offline mode.
 
 ![Condense canvas, 6 nodes running](shots/condense-canvas-6-running.png)
 

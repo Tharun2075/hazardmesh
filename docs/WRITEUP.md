@@ -121,6 +121,7 @@ Details: [CONDENSE.md](CONDENSE.md).
 - **Accuracy shown, not claimed**: the dashboard and the check report compare confirmed cells with the
   simulator's ground truth. The false alarm rate rises with the random-shock rate: 0 false confirmations
   at default noise, 5 at 2.5x and 27 at 6x across 20 seeds (source: [ENGINE-CHECK.md](ENGINE-CHECK.md)).
+  Live, sampled every 5 min for 2 h: never more than 1 false cell at a time (none in 68% of samples), recall 100% (source: [TEST-REPORT.md](TEST-REPORT.md)).
   The thresholds (`ENGINE_VANS_REQUIRED`, `ENGINE_SHOCK_G`) are settings.
 
 ## 5. Presentation and clarity (10)

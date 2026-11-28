@@ -146,6 +146,8 @@ harsh braking 1 of 3 confirmed, precision 1.0, recall 0.33, because 15 minutes o
 for every hotspot. Over 60 simulated minutes (`--duration 3600`) braking scores precision 1.0 in three
 seeds with recall 1.0, 0.67 and 1.0. The score command prints one line per type.
 
+Live, sampled every 5 min for 2 h: never more than 1 false cell at a time (none in 68% of samples), recall 100% (potholes, public dashboard; see [docs/TEST-REPORT.md](docs/TEST-REPORT.md)).
+
 ## Reproduce the demo
 
 ### A. Offline, no Kafka (about 5 minutes)
