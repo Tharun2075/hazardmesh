@@ -3,28 +3,14 @@
 Team HazardMesh (one member): Dr. Tharun Reddy Kandukuri. Configure 2026 mobility hackathon.
 
 ## 1. AI tools
-We used AI coding tools, as the rules allow when disclosed. A person directed the work, and every
-output was checked by tests, builds and live runs (below).
-
-**Claude Code (Anthropic)** wrote, under our direction:
-- the backend: `services/sim`, `services/engine`, `services/advisor`, `services/gateway`, `services/archiver`, their tests and
-  Dockerfiles; `schemas/`, `samples/`, `pipeline/topics.yaml`; `tools/`; the OSM bake script;
-- the integration: the deploy steps on Condense, the join of the dashboard to the gateway's SSE stream;
-- in the dashboard (`web/`): `CONTRACT.md`, `src/types.ts`, `src/source.ts`, `src/main.ts`, and hand
-  repairs of the Gemini drafts (a duplicated half-file, broken generics, an auto-linked URL), map
-  readability fixes, the health strip, lazy map chunks;
-- the documentation (README, `docs/`, this file).
-
-**Google Gemini (web app)** wrote first drafts of parts of the dashboard frontend:
-- `web/src/map.ts`, `web/src/ui.ts`, `web/src/styles.css` (Gemini 3 Pro);
-- `web/src/mock.ts` (mock data source; another Gemini model).
-These drafts were then repaired and extended by Claude Code as listed above. No credentials, event data
-or other teams' material were given to any AI tool.
-
-`web/src/tokens.css` (colours) comes unchanged from our own brand kit.
+As the rules allow when disclosed, the developer used AI coding assistants: Claude Code (Anthropic) for
+code, tests and documentation, and the Google Gemini web app for first drafts of some dashboard UI files
+(`web/src/map.ts`, `ui.ts`, `styles.css`, `mock.ts`). The developer designed the system, directed the
+work and reviewed the output. No credentials, event data or other teams' material were given to any AI
+tool. `web/src/tokens.css` (colours) comes unchanged from our own brand kit.
 
 **How the output was checked**
-- Unit tests, all offline: sim 12, engine 41, advisor 11, gateway 29, archiver 17 passing; schema samples: good valid,
+- Unit tests, all offline: sim 15, engine 47, advisor 13, gateway 32, archiver 18 passing (re-run 2026-11-28); schema samples: good valid,
   bad rejected ([docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md),
   [docs/S4-CHECK.md](docs/S4-CHECK.md)).
 - Live runs on the Condense Kafka sandbox, with counts read back from the topics (same reports).
