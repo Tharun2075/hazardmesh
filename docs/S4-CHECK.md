@@ -1,7 +1,7 @@
 # S4 check: advisor + gateway (27 Nov 2026, UTC)
 
 ## Offline, all pass (no network)
-- Counts at the precision fix 708a7e3 (27 Nov 2026; now sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35 passed); the counts below are kept as recorded.
+- Counts at the precision fix 708a7e3 (27 Nov 2026; now sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 37 passed); the counts below are kept as recorded.
 - `cd services/advisor && pytest -q`: 11 passed. Geometry (distance, bearing, cone), advisory valid vs
   `schemas/advisory.json` (no "safe"), heading away / sideways / too far / already on the cell -> none,
   dedupe per (van, cell) with repeat after 300 s, only confirmed and unexpired cells, tombstone removes,

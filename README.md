@@ -16,6 +16,7 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 - Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`
 - Demo video (3:44): https://youtu.be/96zSXlEmSIA. At 1:06 the voice says "6 live nodes" (the core pipeline);
   the 7th node, fleet-health, is added at 1:33, and the versions card at 1:29 lists all 7.
+  The video was recorded with fleet-health 1.0.1; 1.1.0 (own committing consumer group, E21) went live after.
 - Team: HazardMesh. Author: Dr. Tharun Reddy Kandukuri.
 - Write-up: [docs/WRITEUP.md](docs/WRITEUP.md). Condense details: [docs/CONDENSE.md](docs/CONDENSE.md).
   Declarations (AI tools, licences, data): [DECLARATIONS.md](DECLARATIONS.md).
@@ -40,8 +41,9 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
    click any node > Preview Logs to see its live count line.
 4. Compare the node versions with the versions table in [docs/CONDENSE.md](docs/CONDENSE.md#2-pipeline-canvas).
 5. In the event's Kafka dashboard (cluster Hackathon): Topics shows the `hazardmesh_` topics filling
-   at about 30 msg/s; Consumer groups shows `hazardmesh_engine` and `hazardmesh_archiver` with 1 consumer
-   and lag near 0 (numbers in [docs/CONDENSE.md](docs/CONDENSE.md#7a-operating-numbers)).
+   at about 30 msg/s; Consumer groups shows `hazardmesh_engine`, `hazardmesh_archiver` and `hazardmesh_fleet-health`,
+   each with 1 consumer and lag near 0 (numbers in [docs/CONDENSE.md](docs/CONDENSE.md#7a-operating-numbers);
+   screenshot: [docs/shots/kafka-lag.png](docs/shots/kafka-lag.png)).
 
 ![HazardMesh dashboard: live map of Bengaluru with moving vans, confirmed hazard cells, the van display and pipeline health](docs/shots/live-desktop-1440-dark.png)
 

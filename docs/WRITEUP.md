@@ -1,7 +1,7 @@
 # HazardMesh: submission write-up
 
 Team HazardMesh. Author: Dr. Tharun Reddy Kandukuri. Configure 2026 (Condense mobility hackathon).
-Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: https://youtu.be/96zSXlEmSIA (3:44). At 1:06 the voice says "6 live nodes" (the core pipeline); the 7th node, fleet-health, is added at 1:33, and the versions card at 1:29 lists all 7. Repository commit judged: the full SHA given in the submission form (the latest commit on `main` at submission).
+Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: https://youtu.be/96zSXlEmSIA (3:44). At 1:06 the voice says "6 live nodes" (the core pipeline); the 7th node, fleet-health, is added at 1:33, and the versions card at 1:29 lists all 7. The video was recorded with fleet-health 1.0.1; 1.1.0 (own committing consumer group, E21) went live after. Repository commit judged: the full SHA given in the submission form (the latest commit on `main` at submission).
 
 **Pitch:** one van hits a pothole; every van behind it gets a warning within seconds.
 
@@ -168,6 +168,12 @@ Details: [CONDENSE.md](CONDENSE.md).
   at default noise, 5 at 2.5x and 27 at 6x across 20 seeds (source: [ENGINE-CHECK.md](ENGINE-CHECK.md)).
   Live, sampled every 5 min for 2 h: never more than 1 false cell at a time (none in 68% of samples), recall 100% (source: [TEST-REPORT.md](TEST-REPORT.md)).
   The thresholds (`ENGINE_VANS_REQUIRED`, `ENGINE_SHOCK_G`) are settings.
+- **What fleet-health adds**: one Condense pipeline serves two buyers on the same Kafka cluster: road
+  hazards for the city's road desk, and maintenance alerts for the fleet owner (low tyre, tyre imbalance,
+  engine hot, low fuel). The same idea that guards against shock noise guards against sensor noise: an
+  alert needs its rule to hold in 3 of the vehicle's last 3 readings and clears after 3 normal ones. The
+  tyre limit follows FMVSS 138 (25 % below placard). Measured live (E20): alert on Kafka 2 ms median,
+  3 ms p95 after the reading that completes the rule ([TEST-REPORT.md](TEST-REPORT.md)).
 
 ## 5. Presentation and clarity (10)
 - One live URL for judges; dashboard with map, van display preview, pipeline health, DLQ chip, accuracy

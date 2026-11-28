@@ -4,11 +4,11 @@ Run: 2026-11-27, 20:25Z to 20:40Z. Target: the real Condense sandbox (sim, engin
 
 Totals for E1-E21: 21 PASS, 0 FAIL, 0 PENDING.
 
-Python 3.12.14: 175/175 pass (sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35), 2026-11-28 (throwaway venv, `pytest -q` in each `services/<name>`).
+Python 3.12.14: 177/177 pass (sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 37), re-run 2026-11-28; Python 3.11.13: the same 177/177 (throwaway venvs, `pytest -q` in each `services/<name>`).
 
 | id | command (short) | observed | result |
 |---|---|---|---|
-| E1 | `cd services/engine && pytest -q` | 47 passed (39 at the first run; 2 added by the precision fix 708a7e3, 6 by the harsh-braking commits; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. After the harsh-braking commits (2026-11-28): engine 47, sim 15, advisor 13, gateway 32, archiver 18 passed (now gateway 47, fleet-health 35). | PASS |
+| E1 | `cd services/engine && pytest -q` | 47 passed (39 at the first run; 2 added by the precision fix 708a7e3, 6 by the harsh-braking commits; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. After the harsh-braking commits (2026-11-28): engine 47, sim 15, advisor 13, gateway 32, archiver 18 passed (now gateway 47, fleet-health 37). | PASS |
 | E2 | `python tools/validate_schemas.py samples/good/*.json samples/bad/*.json` | every good sample valid, every bad sample rejected with its reason, "0 unexpected result(s)" | PASS |
 | E3 | `tools/kafka-check.sh topics` | 13 of 13 visible topics start with `hazardmesh_`; consumer groups `hazardmesh_engine`, `hazardmesh_s5check_engine`; no stray names. Tool fixed first, see note 1. | PASS |
 | E4 | `python tools/e2e.py --scenario pothole --trials 10 --ui <uuid>` run 3 times in a row | 10/10 trials each run. Event to Road desk row in the real UI DOM, p95 1074 / 357 / 1052 ms (max the same); to van toast p95 1079 / 947 / 1038 ms. Gate p95 <= 5000, max <= 10000. Gateway stages 4/4 running. Proof: `proof/e2e-20261127T202738Z.json`, `...T202835Z.json`, `...T202932Z.json` and the PNG beside each (map hexes, toast and "4/4 stages running" visible). | PASS |
