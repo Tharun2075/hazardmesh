@@ -197,8 +197,9 @@ committed offsets and high watermarks twice, 60 s apart). Two runs, about 3 minu
   `lag` lists none. Advisor and gateway freshness shows in `/health` and on the dashboard health panel;
   fleet-health progress is read from its own log (`counts ...` line) and from the alert count on
   `norm-telemetry` (`tools/kafka-check.sh count norm-telemetry <since_ms>`).
-- `hazardmesh_s5check_engine` is an idle leftover group from an earlier read-only check (0 members);
-  its growing lag is expected and nothing depends on it.
+- `hazardmesh_s5check_engine`, an idle leftover group from an earlier read-only check of ours (0 members,
+  not a pipeline consumer), was deleted on 2026-11-28 with the Kafka admin API; the broker now lists only
+  `hazardmesh_engine` and `hazardmesh_archiver`. The shot below was taken before that and still shows it.
 
 ![Kafka dashboard, consumer groups for the hazardmesh_ prefix](shots/kafka-lag.png)
 

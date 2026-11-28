@@ -10,7 +10,7 @@ work and reviewed the output. No credentials, event data or other teams' materia
 tool. `web/src/tokens.css` (colours) comes unchanged from our own brand kit.
 
 **How the output was checked**
-- Unit tests, all offline: sim 15, engine 47, advisor 13, gateway 41, archiver 18, fleet-health 35 passing (re-run 2026-11-28); schema samples: good valid,
+- Unit tests, all offline: sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35 passing (re-run 2026-11-28); schema samples: good valid,
   bad rejected ([docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md),
   [docs/S4-CHECK.md](docs/S4-CHECK.md)).
 - Live runs on the Condense Kafka sandbox, with counts read back from the topics (same reports).

@@ -1,8 +1,10 @@
-# TEST REPORT: PLAN section 8 (E1-E17) and section 9 against the live pipeline
+# TEST REPORT: PLAN section 8 (E1-E19) and section 9 against the live pipeline
 
 Run: 2026-11-27, 20:25Z to 20:40Z. Target: the real Condense sandbox (sim, engine, advisor, gateway, public dashboard `<uuid>`). Credentials came from the vault into env vars and are never printed. Injected test traffic uses reserved ids VAN-911..913, VAN-920, VAN-930 and VAN-940, event ids prefixed `e2e-`, consumer groups `hazardmesh_e2e_*`, and every injected hazard cell is tombstoned after its trial.
 
-Totals for E1-E17: 17 PASS, 0 FAIL, 0 PENDING.
+Totals for E1-E19: 19 PASS, 0 FAIL, 0 PENDING.
+
+Python 3.12.14: 175/175 pass (sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35), 2026-11-28 (throwaway venv, `pytest -q` in each `services/<name>`).
 
 | id | command (short) | observed | result |
 |---|---|---|---|
@@ -31,7 +33,7 @@ Fix lines:
 - E16: fixed 20:38Z (see row above).
 - E14: first run FAIL, fixed in e69e72b, re-run PASS (see row above).
 
-Other findings (not in E1-E16):
+Other findings (not in E1-E19):
 - Sim unit test (12 vs 13 topics): fixed in 85f6953 and b35d5e2, the sim tests now expect the 13 prefixed topics. Re-run at freeze: sim 12 passed (now 15).
 - `tools/guard-scan.sh` secrets mode flags on the archiver test fixtures: fixed before the archiver was committed. Re-run at freeze: `guard-scan secrets: clean (151 files)`.
 - Section 9: A1 PASS (E4 three runs in a row), A3 PASS (event to Road desk row p95 about 1 s against the 5 s gate; public stream event to browser p95 184 ms over 61 samples, 2026-11-27), A4 PASS (E5, E6 and E7 pass), A5 PASS (E15 fixed), A2 PASS (Condense canvas screenshot `docs/shots/condense-canvas-6-running.png`), A6 and A7 pending (video, repo public and organiser access at submit; the clean-clone README run is E14, PASS).

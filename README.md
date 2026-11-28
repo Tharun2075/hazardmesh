@@ -19,6 +19,13 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 - Write-up: [docs/WRITEUP.md](docs/WRITEUP.md). Condense details: [docs/CONDENSE.md](docs/CONDENSE.md).
   Declarations (AI tools, licences, data): [DECLARATIONS.md](DECLARATIONS.md).
 
+## Proof at a glance
+| claim | evidence |
+|---|---|
+| Live on Condense: 7 nodes Running (sim 1.1.0, engine 1.3.0, advisor 1.1.0, gateway 1.7.0, archiver 1.1.0, fleet-health 1.0.1, Library Data Simulator) | [CONDENSE.md section 1](docs/CONDENSE.md#1-custom-applications-6-apps-and-one-library-node-7-nodes), [canvas shot](docs/shots/condense-canvas-7-running.png) |
+| Tests: 175/175 pass on Python 3.11 and 3.12 (sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35) | [TEST-REPORT.md](docs/TEST-REPORT.md) |
+| Kafka lag 0-25 messages (under 1 s), not growing, at 30 msg/s on `raw-telemetry` | [CONDENSE.md 7a](docs/CONDENSE.md#7a-operating-numbers), [lag shot](docs/shots/kafka-lag.png) |
+
 ## Judges: check it yourself in 2 minutes
 1. Open the public dashboard (no login): `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`.
    Vans move, confirmed hazard cells appear, the health panel is green.
