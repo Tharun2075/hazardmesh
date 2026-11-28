@@ -14,7 +14,7 @@ human decides what happens next. All telemetry is **synthetic data**: simulated 
 OpenStreetMap roads in Bengaluru. No personal data is used.
 
 - Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`
-- Demo video (3:44): https://youtu.be/BNqI11FjngE
+- Demo video (3:44): https://youtu.be/96zSXlEmSIA
 - Team: HazardMesh. Author: Dr. Tharun Reddy Kandukuri.
 - Write-up: [docs/WRITEUP.md](docs/WRITEUP.md). Condense details: [docs/CONDENSE.md](docs/CONDENSE.md).
   Declarations (AI tools, licences, data): [DECLARATIONS.md](DECLARATIONS.md).
