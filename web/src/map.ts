@@ -2,7 +2,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Layer, PickingInfo } from '@deck.gl/core';
 import { H3HexagonLayer } from '@deck.gl/geo-layers';
-import { ScatterplotLayer, SolidPolygonLayer, TextLayer } from '@deck.gl/layers';
+import { ScatterplotLayer, SolidPolygonLayer } from '@deck.gl/layers';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { HazardCell, VanPosition } from './types';
 
@@ -23,11 +23,11 @@ interface ThemePalette {
   quietFill: RGBA;
   quietLine: RGBA;
   errorFill: RGBA;
-  highlightLine: RGBA;
+  errorLine: RGBA;
+  errorDisk: RGBA;
+  warnDisk: RGBA;
   mutedFill: RGBA;
   mutedLine: RGBA;
-  surface: RGBA;
-  ink: RGBA;
   chart1: RGBA;
   accent: RGBA;
   brakeFill: RGBA;
@@ -44,7 +44,6 @@ const ZOOM_NARROW = 12.3;
 const METRES_PER_DEG_LAT = 111_320;
 const SELECTED_VAN_SCALE = 1.35;
 const MAX_ZOOM_VAN_SCALE = 8;
-const MONO_FONT = "'Geist Mono', ui-monospace, monospace";
 const FALLBACK_RGBA: RGBA = [128, 128, 128, 255];
 
 // Arrow outline in local metres: 28 m long (-14..+14), 16 m wide (-8..+8), pointing north (+y).
@@ -185,22 +184,23 @@ function clearTokenCache(): void {
 
 function readPalette(): ThemePalette {
   return {
-    warnFill: tokenRGBA('--dark-warn', 110),
-    warnLine: tokenRGBA('--dark-warn', 255),
-    quietFill: tokenRGBA('--dark-warn', 45),
-    quietLine: tokenRGBA('--dark-warn', 150),
-    errorFill: tokenRGBA('--error', 140),
-    highlightLine: tokenRGBA('--highlight', 255),
-    mutedFill: tokenRGBA('--muted', 40),
-    mutedLine: tokenRGBA('--muted', 255),
-    surface: tokenRGBA('--surface', 240),
-    ink: tokenRGBA('--ink', 255),
+    // soft fills + thin full-colour strokes: state reads from hue (error = confirmed, warn = suspect, muted = expired)
+    warnFill: tokenRGBA('--dark-warn', 80),
+    warnLine: tokenRGBA('--dark-warn', 230),
+    warnDisk: tokenRGBA('--dark-warn', 46),
+    quietFill: tokenRGBA('--dark-warn', 34),
+    quietLine: tokenRGBA('--dark-warn', 110),
+    errorFill: tokenRGBA('--error', 96),
+    errorLine: tokenRGBA('--error', 240),
+    errorDisk: tokenRGBA('--error', 56),
+    mutedFill: tokenRGBA('--muted', 28),
+    mutedLine: tokenRGBA('--muted', 140),
     chart1: tokenRGBA('--chart-1', 255),
     accent: tokenRGBA('--accent', 255),
-    // harsh-braking hotspots: their own layer in chart-4, so they never read as potholes (error/warn)
-    brakeFill: tokenRGBA('--chart-4', 150),
-    brakeFaint: tokenRGBA('--chart-4', 50),
-    brakeLine: tokenRGBA('--chart-4', 255),
+    // harsh-braking hotspots: their own layer in highlight (lavender), so they never read as potholes (error/warn)
+    brakeFill: tokenRGBA('--highlight', 70),
+    brakeFaint: tokenRGBA('--highlight', 28),
+    brakeLine: tokenRGBA('--highlight', 200),
   };
 }
 
@@ -255,6 +255,15 @@ function hazardLabelText(cell: HazardCell): string {
 /** A 1/n suspect (one van, one shock) is weak evidence: drawn small and faint, never labelled. */
 function isQuiet(cell: HazardCell): boolean {
   return cell.state === 'suspect' && cell.vans_confirming < 2;
+}
+
+interface DomLabel {
+  lon: number;
+  lat: number;
+  offset: [number, number];
+  text: string;
+  kind: HazardCell['state'] | 'van';
+  anchor: 'center' | 'bottom';
 }
 
 interface PlacedLabel {
@@ -422,7 +431,13 @@ export function createMap(
   let selectedVanId: string | null = null;
   let palette: ThemePalette = readPalette();
   let themeRevision = 0;
-  let labelRevision = 0; // label placement depends on zoom: recompute offsets after each rebuild
+  let domLabels: DomLabel[] = []; // label placement depends on zoom: recomputed on each rebuild
+  let labelNodes: HTMLElement[] = [];
+  let labelSizes: [number, number][] = [];
+  const labelHost = document.createElement('div');
+  labelHost.className = 'hm-map-labels';
+  labelHost.setAttribute('aria-hidden', 'true');
+  container.appendChild(labelHost);
   let zoomScale = computeVanZoomScale(initialZoom);
   let rafId: number | null = null;
 
@@ -454,16 +469,12 @@ export function createMap(
         return activePalette.mutedFill;
       },
       getLineColor: (d: HazardCell) => {
-        if (d.state === 'confirmed') return activePalette.highlightLine;
+        if (d.state === 'confirmed') return activePalette.errorLine;
         if (isQuiet(d)) return activePalette.quietLine;
         if (d.state === 'suspect') return activePalette.warnLine;
         return activePalette.mutedLine;
       },
-      getLineWidth: (d: HazardCell) => {
-        if (d.state === 'confirmed') return 3;
-        if (d.state === 'suspect') return isQuiet(d) ? 1 : 2;
-        return 1;
-      },
+      getLineWidth: 1,
       pickable: true,
       updateTriggers: {
         getFillColor: [themeRevision],
@@ -472,7 +483,7 @@ export function createMap(
     });
 
     // Integrator: a res-10 hex is only a few pixels at city zoom, so each cell also gets a marker
-    // that never shrinks below 14 px. State is shown by fill + outline weight + the text label.
+    // that never shrinks below 9 px: one soft disk with a thin ring per cell. State is shown by hue + the text label.
     // 1/n suspects (one van) get a small faint dot instead, so dozens of single shocks never hide the map.
     const quietHazards = potholes.filter(isQuiet);
     const loudHazards = potholes.filter((d) => !isQuiet(d));
@@ -482,8 +493,8 @@ export function createMap(
       getPosition: (d: HazardCell) => [d.lon, d.lat],
       radiusUnits: 'meters',
       getRadius: 30,
-      radiusMinPixels: 4,
-      radiusMaxPixels: 10,
+      radiusMinPixels: 3,
+      radiusMaxPixels: 8,
       stroked: true,
       filled: true,
       lineWidthUnits: 'pixels',
@@ -499,15 +510,15 @@ export function createMap(
       getPosition: (d: HazardCell) => [d.lon, d.lat],
       radiusUnits: 'meters',
       getRadius: 70,
-      radiusMinPixels: 14,
+      radiusMinPixels: 9,
       stroked: true,
       filled: true,
       lineWidthUnits: 'pixels',
       getFillColor: (d: HazardCell) =>
-        d.state === 'confirmed' ? activePalette.errorFill : d.state === 'suspect' ? activePalette.warnFill : [0, 0, 0, 0],
+        d.state === 'confirmed' ? activePalette.errorDisk : d.state === 'suspect' ? activePalette.warnDisk : [0, 0, 0, 0],
       getLineColor: (d: HazardCell) =>
-        d.state === 'confirmed' ? activePalette.highlightLine : d.state === 'suspect' ? activePalette.warnLine : activePalette.mutedLine,
-      getLineWidth: (d: HazardCell) => (d.state === 'confirmed' ? 3 : d.state === 'suspect' ? 2 : 1.5),
+        d.state === 'confirmed' ? activePalette.errorLine : d.state === 'suspect' ? activePalette.warnLine : activePalette.mutedLine,
+      getLineWidth: (d: HazardCell) => (d.state === 'confirmed' ? 1.75 : 1.25),
       pickable: false,
       updateTriggers: { getFillColor: [themeRevision], getLineColor: [themeRevision] },
     });
@@ -523,31 +534,14 @@ export function createMap(
       },
       container.clientWidth,
     );
-    const hazardLabelLayer = new TextLayer<PlacedLabel>({
-      getPixelOffset: (d: PlacedLabel) => d.offset,
-      id: 'hazard-labels',
-      data: labelled,
-      getPosition: (d: PlacedLabel) => [d.cell.lon, d.cell.lat],
-      getText: (d: PlacedLabel) => (d.count > 1 ? `${d.count} x ${d.text}` : d.text),
-      background: true,
-      getBackgroundColor: activePalette.surface,
-      backgroundPadding: [4, 2],
-      getColor: activePalette.ink,
-      fontFamily: MONO_FONT,
-      fontWeight: 600,
-      getSize: 12,
-      sizeUnits: 'pixels',
-      characterSet: 'auto',
-      getTextAnchor: 'middle',
-      getAlignmentBaseline: 'center',
-      pickable: false,
-      updateTriggers: {
-        getColor: [themeRevision],
-        getBackgroundColor: [themeRevision],
-        getPixelOffset: [labelRevision],
-        getText: [labelRevision],
-      },
-    });
+    domLabels = labelled.map((d) => ({
+      lon: d.cell.lon,
+      lat: d.cell.lat,
+      offset: d.offset,
+      text: d.count > 1 ? `${d.count} x ${d.text}` : d.text,
+      kind: d.cell.state,
+      anchor: 'center' as const,
+    }));
 
     const selectedRingLayer = new ScatterplotLayer<VanPosition>({
       id: 'selected-van-ring',
@@ -597,29 +591,9 @@ export function createMap(
       },
     });
 
-    const selectedVanLabelLayer = new TextLayer<VanPosition>({
-      id: 'selected-van-label',
-      data: selectedVans,
-      getPosition: (d: VanPosition) => [d.lon, d.lat],
-      getText: (d: VanPosition) => d.vehicle_id,
-      getPixelOffset: [0, -24],
-      background: true,
-      getBackgroundColor: activePalette.surface,
-      backgroundPadding: [5, 2],
-      getColor: activePalette.ink,
-      fontFamily: MONO_FONT,
-      fontWeight: 600,
-      getSize: 12,
-      sizeUnits: 'pixels',
-      characterSet: 'auto',
-      getTextAnchor: 'middle',
-      getAlignmentBaseline: 'bottom',
-      pickable: false,
-      updateTriggers: {
-        getColor: [themeRevision],
-        getBackgroundColor: [themeRevision],
-      },
-    });
+    for (const van of selectedVans) {
+      domLabels.push({ lon: van.lon, lat: van.lat, offset: [0, -24], text: van.vehicle_id, kind: 'van', anchor: 'bottom' });
+    }
 
     const brakeHexLayer = new H3HexagonLayer<HazardCell>({
       id: 'brake-hexes',
@@ -643,13 +617,13 @@ export function createMap(
       getPosition: (d: HazardCell) => [d.lon, d.lat],
       radiusUnits: 'meters',
       getRadius: 70,
-      radiusMinPixels: 12,
+      radiusMinPixels: 8,
       stroked: true,
       filled: true,
       lineWidthUnits: 'pixels',
-      getFillColor: activePalette.brakeFill,
+      getFillColor: activePalette.brakeFaint,
       getLineColor: activePalette.brakeLine,
-      getLineWidth: 3,
+      getLineWidth: 1.25,
       pickable: false,
       updateTriggers: { getFillColor: [themeRevision], getLineColor: [themeRevision] },
     });
@@ -662,14 +636,41 @@ export function createMap(
       hazardMarkerLayer,
       selectedRingLayer,
       vanArrowLayer,
-      hazardLabelLayer,
-      selectedVanLabelLayer,
     ];
   }
 
   function rebuildLayers(): void {
-    labelRevision += 1;
+    domLabels = [];
     overlay.setProps({ layers: buildLayers() });
+    renderDomLabels();
+  }
+
+  // Labels are DOM text, not a GL font atlas: the browser renders them at full devicePixelRatio, so they stay sharp
+  // on 2x screens and in 4K captures. Placement is still computed in buildLayers; pans only move them.
+  function renderDomLabels(): void {
+    labelHost.replaceChildren();
+    labelNodes = domLabels.map((d) => {
+      const node = document.createElement('span');
+      node.className = `hm-map-label hm-map-label--${d.kind}`;
+      if (d.kind !== 'van') node.appendChild(document.createElement('i'));
+      node.appendChild(document.createTextNode(d.text));
+      labelHost.appendChild(node);
+      return node;
+    });
+    labelSizes = labelNodes.map((node) => [node.offsetWidth, node.offsetHeight]);
+    positionDomLabels();
+  }
+
+  function positionDomLabels(): void {
+    domLabels.forEach((d, i) => {
+      const node = labelNodes[i];
+      const size = labelSizes[i];
+      if (!node || !size) return;
+      const p = map.project([d.lon, d.lat]);
+      const x = Math.round(p.x + d.offset[0] - size[0] / 2);
+      const y = Math.round(p.y + d.offset[1] - (d.anchor === 'bottom' ? size[1] : size[1] / 2));
+      node.style.transform = `translate(${x}px, ${y}px)`;
+    });
   }
 
   function scheduleRebuild(): void {
@@ -688,6 +689,17 @@ export function createMap(
     scheduleRebuild(); // label collisions change with zoom
   });
   map.on('rotate', scheduleRebuild);
+  map.on('move', positionDomLabels);
+  map.on('resize', positionDomLabels);
+  // calm basemap: on the dark style, street names and POI icons step back so the hazard layer leads
+  map.on('style.load', () => {
+    if (currentTheme !== 'dark') return;
+    for (const layer of map.getStyle().layers ?? []) {
+      if (layer.type !== 'symbol') continue;
+      map.setPaintProperty(layer.id, 'text-opacity', 0.62);
+      map.setPaintProperty(layer.id, 'icon-opacity', 0.45);
+    }
+  });
 
   scheduleRebuild();
 

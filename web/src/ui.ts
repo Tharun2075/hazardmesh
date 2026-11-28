@@ -398,7 +398,7 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
   const countConfirmedEl = createCountTile('confirmed', 'Confirmed');
   const countExpiredEl = createCountTile('expired', 'Expired');
   countsCard.appendChild(countsGrid);
-  // Second hazard type: harsh-braking hotspots get their own line and colour (chart-4), never mixed into pothole tiles.
+  // Second hazard type: harsh-braking hotspots get their own line and colour (highlight), never mixed into pothole tiles.
   const brakeCountRow = el('p', 'hm-brake-row');
   brakeCountRow.appendChild(el('span', 'hm-brake-swatch'));
   const brakeCountText = el('span', 'hm-mono', 'Harsh-braking hotspots: 0 confirmed · 0 suspect');
