@@ -782,11 +782,12 @@ button:focus-visible,
   background: var(--highlight);
 }
 
-/* Map labels: DOM text above the GL canvas, so they render at full devicePixelRatio (crisp on 2x and in 4K) */
+/* Map labels: DOM text above the GL canvas, so they render at full devicePixelRatio (crisp on 2x and in 4K).
+   z-index 3: the deck.gl overlay canvas sits in MapLibre's control corner (z-index 2), so 1 drew labels under the vans. */
 .hm-map-labels {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 3;
   overflow: hidden;
   pointer-events: none;
 }
