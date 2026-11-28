@@ -9,12 +9,12 @@ Condense feature we used and how. All data is synthetic.
 1. Public dashboard, no login: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/` (section 6).
 2. `/health` on the same URL: JSON with `"status":"ok"`, Kafka state and record count.
 3. Condense console, workspace **HazardMesh** (the 2 organiser accounts are Environment Admin, E9 in
-   [TEST-REPORT.md](TEST-REPORT.md)): canvas with 6 nodes Running; any node > Preview Logs shows its count line.
+   [TEST-REPORT.md](TEST-REPORT.md)): canvas with 7 nodes Running; any node > Preview Logs shows its count line.
 4. Versions on the canvas against the table in section 2.
 5. Event Kafka dashboard (cluster Hackathon): Topics with the `hazardmesh_` prefix, and Consumer groups
    with lag near 0 (section 7a).
 
-## 1. Custom applications (5 nodes) and one Library node
+## 1. Custom applications (6 nodes) and one Library node
 Our workspace Library offered five prebuilt connectors (Scania, Data Simulator, NATS to MongoDB,
 NATS to Apache Kafka, Apache Kafka to NATS) and no prebuilt transform utilities (no Split, Merge,
 Data Utility, Window or SQL stage). So each stage is a custom Python application, built and published
@@ -27,8 +27,9 @@ in Condense. The one Library connector we use is the Data Simulator (section 2b)
 | `hazardmesh-advisor` | Transform | positions x confirmed cells -> advisories | 100 m CPU, 256 MiB |
 | `hazardmesh-gateway` | Output Connector + Expose HTTPs Server | Kafka -> one SSE stream, serves the dashboard | 200 m CPU, 512 MiB |
 | `hazardmesh-archiver` | Output Connector | `roaddesk-queue` + `hazard-state` -> MongoDB Atlas, one document per cell | 100 m CPU, 256 MiB |
+| `hazardmesh-fleet-health` | Transform | 4 maintenance rules on `bg-telemetry` -> vehicle alerts on `norm-telemetry` (section 2c) | 100 m CPU, 256 MiB |
 
-How an app gets onto Condense (same for all five):
+How an app gets onto Condense (same for all six):
 1. **Applications > Create Application**, language Python. This opens the in-browser IDE (code-server).
 2. The service folder is uploaded as a tarball and unpacked so the `Dockerfile` sits at the workspace
    root (Condense refuses to publish without one). Files are made readable for the non-root user in the
@@ -46,13 +47,14 @@ How an app gets onto Condense (same for all five):
    The pod restarts in under a minute and the gateway's public path stays the same.
 
 ## 2. Pipeline canvas
-The workspace canvas shows six nodes, each Running. Five are our apps, wired sim -> engine -> advisor
+The workspace canvas shows seven nodes, each Running. Five are the hazard apps, wired sim -> engine -> advisor
 -> gateway, with the archiver as a second output branch off the engine and the compacted state topic.
-The sixth is the Library bg-sim node (section 2b), which is not wired to the others. Each edge is
+The Library bg-sim node (section 2b) feeds the seventh, `hazardmesh-fleet-health` (section 2c), on an
+edge labelled with its topic. Each edge is
 labelled with the Kafka topics that carry the data between the nodes (the apps read their topic names
 from the environment; the canvas edges document the flow).
 
-Deployments (the six live nodes, as shown on the canvas):
+Deployments (the seven live nodes, as shown on the canvas):
 
 | name | Condense type | version | built from commit |
 |---|---|---|---|
@@ -62,11 +64,12 @@ Deployments (the six live nodes, as shown on the canvas):
 | hazardmesh-gateway | Output Connector, Expose HTTPs | 1.5.0 | 6d8fff9 (dashboard from df01b56) |
 | hazardmesh-archiver | Output Connector | 1.1.0 | d054947 |
 | hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
+| hazardmesh-fleet-health | Transform | 1.0.0 | 58097d9 |
 
-Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap.
+Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap. Fleet-health 1.0.0 was added on 2026-11-28 as a new seventh deployment; the six nodes above were not changed.
 
 
-![Condense canvas, 6 nodes running](shots/condense-canvas-6-running.png)
+![Condense canvas, 7 nodes running](shots/condense-canvas-7-running.png)
 
 ## 2a. Archiver and MongoDB Atlas (road-desk store)
 `hazardmesh-archiver` is an Output Connector that makes the road-desk queue durable. It reads
@@ -94,8 +97,29 @@ Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same pub
 (about 0.5 msg/s). It writes to `bg-telemetry` (3 partitions; full name `hazardmesh_bg-telemetry`).
 Records have `vehicleId`, `timestamp` (seconds), `location`, `speed`, `rpm`, `fuelLevel`, `engineTemp`,
 `tirePressure` and `ignition`. There is no accelerometer data, so nothing in our pipeline reads it:
-it is background load on the shared cluster. Our own
-simulator (`hazardmesh-sim`) stays the source for all hazard detection.
+it is not used for hazard detection. Our own
+simulator (`hazardmesh-sim`) stays the source for all hazard detection. The fleet-health node
+(section 2c) reads it for maintenance alerts.
+
+## 2c. Fleet-health node: maintenance alerts from the Library simulator
+`hazardmesh-fleet-health` (Transform, 1.0.0) reads `bg-telemetry` and raises per-vehicle maintenance
+alerts. The vehicle data is synthetic: it comes from the Condense Data Simulator. Four rules:
+
+| rule | raises when | basis |
+|---|---|---|
+| `low_tyre_pressure` | lowest tyre under 24 psi (25 % or more below a 32 psi placard) | FMVSS 138 (tyre pressure warning at 25 % below placard) |
+| `tyre_imbalance` | left and right tyres on one axle differ by more than 3 psi | rule of thumb |
+| `engine_overheat` | coolant above 105 C, ignition on | rule of thumb |
+| `low_fuel` | fuel under 10 % | rule of thumb |
+
+A rule raises only when its condition held in 3 of the vehicle's last 3 readings, and clears after 3
+normal readings in a row, so a single odd reading does not alert. Each alert is keyed by vehicle and
+follows `schemas/vehicle-alert.json` (rule, state raised or cleared, severity, value, threshold,
+since and event time, a plain message). Bad records go to the existing `dlq` with a reason. All
+thresholds and N/M are environment variables (`FLEET_*`, see the service README).
+
+The sandbox caps a team at 10 visible topics, so the alerts reuse the spare norm-telemetry topic; schema schemas/vehicle-alert.json.
+The deployment sets `FLEET_ALERTS_TOPIC=norm-telemetry`; the code default is `vehicle-alerts`.
 
 ## 3. Kafka topics and the ACL prefix
 The event cluster gives each team rights only on resources that start with the team prefix. All our
@@ -114,10 +138,12 @@ schema, producer and config is in `pipeline/topics.yaml`, and `tools/kafka-check
 | `roaddesk-queue` | cell_id | severity 2 and 3 only, for the road desk |
 | `advisories` | vehicle_id | warnings for vans heading towards a confirmed cell |
 | `health` | stage | about 1 record per second per stage: msg/s per topic, DLQ and dedupe counters |
-| `bg-telemetry` | vehicleId | Library Data Simulator output, 1 record per 2 s, no consumer |
+| `bg-telemetry` | vehicleId | Library Data Simulator output, 1 record per 2 s, read by fleet-health |
+| `norm-telemetry` | vehicle_id | vehicle maintenance alerts from fleet-health (`schemas/vehicle-alert.json`) |
 
-Topics have 3 partitions. `norm-telemetry` and `clean-telemetry` are also defined; they were meant
-for prebuilt utility stages, which our Library did not offer, so the engine does that work itself.
+Topics have 3 partitions. `clean-telemetry` is also defined; it was meant for a prebuilt utility
+stage, which our Library did not offer, so the engine does that work itself. `norm-telemetry` had
+the same origin and now carries the vehicle alerts (section 2c).
 Every Kafka client uses retries and reconnect backoff, as the event rules ask.
 
 ## 4. Dead-letter topic (DLQ)
