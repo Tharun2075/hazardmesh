@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 840" width="1320" height="840" role="img" aria-labelledby="t d">
   <title id="t">HazardMesh architecture on Condense</title>
-  <desc id="d">Simulator writes raw-telemetry. A Condense Library Data Simulator writes bg-telemetry as background load that nothing reads. The engine validates (bad records to the DLQ), dedupes, applies a watermark, groups shocks into H3 cells in a 15-minute window, confirms a hazard at 3 distinct vans and expires it after a TTL. It writes hazards, hazard-state, hazards-ui, roaddesk-queue, positions and health. The advisor joins positions with confirmed hazards and writes advisories. The gateway, exposed over HTTPS by Condense, turns the topics into one SSE stream and serves the dashboard to the browser. The archiver reads roaddesk-queue and hazard-state and upserts one document per cell into a MongoDB Atlas free cluster outside Condense.</desc>
+  <desc id="d">Simulator writes raw-telemetry. A Condense Library Data Simulator writes bg-telemetry that the fleet-health node reads to raise per-van maintenance alerts onto norm-telemetry. The engine validates (bad records to the DLQ), dedupes, applies a watermark, groups shocks into H3 cells in a 15-minute window, confirms a hazard at 3 distinct vans and expires it after a TTL. It writes hazards, hazard-state, hazards-ui, roaddesk-queue, positions and health. The advisor joins positions with confirmed hazards and writes advisories. The gateway, exposed over HTTPS by Condense, turns the topics into one SSE stream and serves the dashboard to the browser. The archiver reads roaddesk-queue and hazard-state and upserts one document per cell into a MongoDB Atlas free cluster outside Condense.</desc>
   <defs>
     <style>
       /* colours: repo/web/src/tokens.css (hazardmesh brand lock), light then dark */
@@ -165,16 +165,21 @@
   <text class="xs" x="784" y="557">accuracy vs truth topic</text>
   <text class="xs muted" x="784" y="574">public HTTPS path, no login</text>
 
-  <!-- 6 bg-sim (Condense Library, background load only) -->
+  <!-- 6 bg-sim (Condense Library) and fleet-health -->
   <rect class="app" x="40" y="500" width="180" height="92" rx="10"/>
   <text class="h2" x="54" y="524">hazardmesh-bg-sim</text>
   <text class="xs acc" x="54" y="542">Library: Data Simulator</text>
   <text class="xs" x="54" y="560">telemetry, 1 msg / 2 s</text>
-  <text class="xs muted" x="54" y="577">background load only</text>
+  <text class="xs muted" x="54" y="577">background fleet data</text>
   <path class="edge" d="M220,546 L250,546" marker-end="url(#a)"/>
   <rect class="pill" x="254" y="531" width="190" height="30" rx="15"/>
   <text class="sm mono" x="349" y="551" text-anchor="middle">bg-telemetry</text>
-  <text class="xs muted" x="349" y="580" text-anchor="middle">no consumer, background load</text>
+  <path class="edge" d="M444,546 L470,546" marker-end="url(#a)"/>
+  <rect class="app" x="474" y="500" width="256" height="92" rx="10"/>
+  <text class="h2" x="488" y="524">hazardmesh-fleet-health</text>
+  <text class="xs acc" x="488" y="542">custom app, per-vehicle rules</text>
+  <text class="xs" x="488" y="560">raise after 3 of 3 bad readings</text>
+  <text class="xs muted" x="488" y="577">alerts → norm-telemetry</text>
 
   <!-- 7 archiver -->
   <rect class="app" x="770" y="628" width="240" height="88" rx="10"/>

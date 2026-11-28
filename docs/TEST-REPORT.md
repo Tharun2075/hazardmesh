@@ -1,8 +1,8 @@
-# TEST REPORT: PLAN section 8 (E1-E19) and section 9 against the live pipeline
+# TEST REPORT: PLAN section 8 (E1-E20) and section 9 against the live pipeline
 
 Run: 2026-11-27, 20:25Z to 20:40Z. Target: the real Condense sandbox (sim, engine, advisor, gateway, public dashboard `<uuid>`). Credentials came from the vault into env vars and are never printed. Injected test traffic uses reserved ids VAN-911..913, VAN-920, VAN-930 and VAN-940, event ids prefixed `e2e-`, consumer groups `hazardmesh_e2e_*`, and every injected hazard cell is tombstoned after its trial.
 
-Totals for E1-E19: 19 PASS, 0 FAIL, 0 PENDING.
+Totals for E1-E20: 20 PASS, 0 FAIL, 0 PENDING.
 
 Python 3.12.14: 175/175 pass (sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35), 2026-11-28 (throwaway venv, `pytest -q` in each `services/<name>`).
 
@@ -27,13 +27,14 @@ Python 3.12.14: 175/175 pass (sim 15, engine 47, advisor 13, gateway 47, archive
 | E17 | fleet-health 1.0.0 live: `kafka_tool.py count <topic> --since-ms <11:18Z>`; Condense List view; `pytest -q` in `services/fleet-health` | Run 2026-11-28: 7 nodes Running, 0 Error; 6.7 min after start: 11 alerts on `hazardmesh_norm-telemetry` (about 1.6 per minute), dlq +0, 203 telemetry readings in; 31 unit tests passed. Alerts reuse the spare norm-telemetry topic (10-topic sandbox cap). | PASS |
 | E18 | gateway 1.6.0 live: `curl` on `/roaddesk.csv`, `/roaddesk.geojson`, `/health`, `/events` (25 s); Condense node versions; 20 timed requests per route | Run 2026-11-28 ~12:00Z: CSV 200 `text/csv`, Open311 header + 7 rows; GeoJSON 200 `application/geo+json`, FeatureCollection of 7 Points; 7 = confirmed hazards in the `/events` snapshot. `/health` same keys as baseline, 4/4 stages running; `/events` same event types. Dashboard bundle hash changed. SSE latency p95 48 ms (baseline 46-48 ms); HTTP p95 0.44 s from the Mac for both `/health` and `/roaddesk.csv`. 7 nodes Running, versions as in `docs/CONDENSE.md`. Shot: `docs/shots/condense-canvas-gw16.png`. | PASS |
 | E19 | gateway 1.7.0 live (fleet-health alerts): `curl` on `/health`, `/events` (40 s), `/roaddesk.csv`, `/roaddesk.geojson`; Condense node versions; SSE latency | Run 2026-11-28 ~16:08Z: `/health` keeps every old key and adds `fleet_health` with `alerts_last_10min` 16; `/events` carried `vehicle_alert` within 40 s, old event types unchanged; CSV and GeoJSON 200; SSE latency p95 46 ms (n=39, gate 2x 48 ms); HTTP `/health` 0.44 s; 7 nodes Running, 0 error; dashboard Vehicle health panel lists raised and cleared tyre alerts. Gateway suite 47 passed (41 old + 6 new: alert parse, bad record ignored, `/health` field, snapshot alerts). | PASS |
+| E20 | fleet-health alert latency, read only: `kafka_tool.read_range` over the last 30 min of `hazardmesh_bg-telemetry` and `hazardmesh_norm-telemetry` (fresh read group, no writes); each `vehicle_alert` matched to the reading that completed its 3-of-3 rule (vehicle ID + `event_ts_ms`) | Run 2026-11-28 17:03-17:33Z: 47 alerts (24 raised, 23 cleared), all 47 matched. Completing reading on bg-telemetry to alert on norm-telemetry, both Kafka broker timestamps (ms): median 2 ms, p95 3 ms, max 3 ms (n=47). Raised alerts, first bad reading of the 3 to the alert: median 13.7 s, p95 46.6 s, max 50.7 s (n=24); this is mostly the vehicle's own reading interval, since 3 readings are needed. The simulator stamps whole epoch seconds, so this second figure has 1 s resolution. Under the 60 s target. | PASS |
 
 Fix lines:
 - E15: fixed 20:38Z (see row above).
 - E16: fixed 20:38Z (see row above).
 - E14: first run FAIL, fixed in e69e72b, re-run PASS (see row above).
 
-Other findings (not in E1-E19):
+Other findings (not in E1-E20):
 - Sim unit test (12 vs 13 topics): fixed in 85f6953 and b35d5e2, the sim tests now expect the 13 prefixed topics. Re-run at freeze: sim 12 passed (now 15).
 - `tools/guard-scan.sh` secrets mode flags on the archiver test fixtures: fixed before the archiver was committed. Re-run at freeze: `guard-scan secrets: clean (151 files)`.
 - Section 9: A1 PASS (E4 three runs in a row), A3 PASS (event to Road desk row p95 about 1 s against the 5 s gate; public stream event to browser p95 184 ms over 61 samples, 2026-11-27), A4 PASS (E5, E6 and E7 pass), A5 PASS (E15 fixed), A2 PASS (Condense canvas screenshot `docs/shots/condense-canvas-6-running.png`), A6 and A7 pending (video, repo public and organiser access at submit; the clean-clone README run is E14, PASS).

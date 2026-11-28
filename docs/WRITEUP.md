@@ -1,7 +1,7 @@
 # HazardMesh: submission write-up
 
 Team HazardMesh. Author: Dr. Tharun Reddy Kandukuri. Configure 2026 (Condense mobility hackathon).
-Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: https://youtu.be/96zSXlEmSIA (3:44). Repository commit judged: the full SHA given in the submission form (the latest commit on `main` at submission).
+Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: https://youtu.be/96zSXlEmSIA (3:44). At 1:06 the voice says "6 live nodes" (the core pipeline); the 7th node, fleet-health, is added at 1:33, and the versions card at 1:29 lists all 7. Repository commit judged: the full SHA given in the submission form (the latest commit on `main` at submission).
 
 **Pitch:** one van hits a pothole; every van behind it gets a warning within seconds.
 
@@ -110,6 +110,9 @@ Details: [CONDENSE.md](CONDENSE.md).
   confirmed cells only, using Open311 GeoReport v2 field names (`service_request_id`, `service_code`,
   `lat`/`long`, `address`, `requested_datetime`, `status`, ...), plus the number of confirming vans. A
   works portal or a GIS tool can import them without custom code. Every row is marked `data: synthetic`.
+- How a desk would use it: each morning the ward engineer's desk downloads `/roaddesk.csv` and imports it into
+  its Open311 / works-portal queue or a spreadsheet, then assigns crews. `service_request_id` is the cell ID, so
+  the next day's import matches the same rows instead of adding duplicates.
 - The road desk still decides. The file is a de-duplicated queue: one row per cell, not one row per
   complaint. For scale, BBMP recorded 16,940 potholes between April and 19 December 2024 and had fixed
   9,442 of them ([New Indian Express](https://www.newindianexpress.com/states/karnataka/2024/Dec/23/bbmp-fixes-9442-potholes-from-april-to-december-this-year-rs-42-crore-spent-annually-on-repairs)).

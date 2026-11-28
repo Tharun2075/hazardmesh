@@ -14,7 +14,8 @@ human decides what happens next. All telemetry is **synthetic data**: simulated 
 OpenStreetMap roads in Bengaluru. No personal data is used.
 
 - Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`
-- Demo video (3:44): https://youtu.be/96zSXlEmSIA
+- Demo video (3:44): https://youtu.be/96zSXlEmSIA. At 1:06 the voice says "6 live nodes" (the core pipeline);
+  the 7th node, fleet-health, is added at 1:33, and the versions card at 1:29 lists all 7.
 - Team: HazardMesh. Author: Dr. Tharun Reddy Kandukuri.
 - Write-up: [docs/WRITEUP.md](docs/WRITEUP.md). Condense details: [docs/CONDENSE.md](docs/CONDENSE.md).
   Declarations (AI tools, licences, data): [DECLARATIONS.md](DECLARATIONS.md).
@@ -46,7 +47,7 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 
 ## Architecture
 
-![Architecture: simulator, Kafka topics, engine, advisor, gateway and archiver on Condense, then the browser and MongoDB Atlas](docs/architecture.svg)
+![Architecture: simulator, Kafka topics, engine, advisor, gateway, archiver and fleet-health on Condense, then the browser and MongoDB Atlas](docs/architecture.svg)
 
 Six custom apps and one Library node run in our Condense workspace pipeline. The apps talk to each
 other only through Kafka topics with the team prefix `hazardmesh_`:

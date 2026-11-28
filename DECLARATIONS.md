@@ -44,7 +44,8 @@ these open-source libraries, unchanged, as dependencies:
   by our simulator (`services/sim`). No real vehicle, driver or person is involved, and no personal data
   is used. Records carry a vehicle ID only (data minimisation).
 - **Background telemetry**: the `bg-telemetry` topic is filled by Condense's own Library Data Simulator
-  (synthetic vehicle records, about one every 2 s). Nothing in HazardMesh reads it.
+  (synthetic vehicle records, about one every 2 s). The fleet-health node reads it and raises
+  per-vehicle maintenance alerts onto `norm-telemetry`.
 - **OpenStreetMap**: road geometry and street names in `data/osm-segments-blr.csv` come from
   OpenStreetMap via the Overpass API. Map data (c) OpenStreetMap contributors, available under the Open
   Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright . The file is a derived database
