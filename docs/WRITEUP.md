@@ -1,7 +1,7 @@
 # HazardMesh: submission write-up
 
 Team HazardMesh. Author: Dr. Tharun Reddy Kandukuri. Configure 2026 (Condense mobility hackathon).
-Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: `<VIDEO_URL>`. Repository commit judged: `<COMMIT_SHA>`.
+Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: https://youtu.be/E6MA5SYkWww (3:13). Repository commit judged: the full SHA given in the submission form (the latest commit on `main` at submission).
 
 **Pitch:** one van hits a pothole; every van behind it gets a warning within seconds.
 
