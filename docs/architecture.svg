@@ -8,9 +8,9 @@
       .surface { fill: #FFFFFF; stroke: #8792A6; stroke-width: 1.5; }
       .app { fill: #FFFFFF; stroke: #1F5FD1; stroke-width: 2; }
       .frame { fill: none; stroke: #1F5FD1; stroke-width: 1.5; stroke-dasharray: 8 6; }
-      .pill { fill: #DCEBF5; stroke: #1F5FD1; stroke-width: 1; }
+      .pill { fill: #DBE5F6; stroke: #1F5FD1; stroke-width: 1; }
       .pill-dlq { fill: #FFFFFF; stroke: #D42536; stroke-width: 1.5; }
-      .pill-state { fill: #DCEBF5; stroke: #0E3F8F; stroke-width: 2; }
+      .pill-state { fill: #DBE5F6; stroke: #0E3F8F; stroke-width: 2; }
       .edge { stroke: #4A566B; stroke-width: 1.5; fill: none; }
       .edge-dlq { stroke: #D42536; stroke-width: 1.5; fill: none; }
       .edge-out { stroke: #0B7363; stroke-width: 2; fill: none; }
