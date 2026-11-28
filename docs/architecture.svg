@@ -4,51 +4,51 @@
   <defs>
     <style>
       /* colours: repo/web/src/tokens.css (hazardmesh brand lock), light then dark */
-      .bg { fill: #F6F8FA; }
-      .surface { fill: #FFFFFF; stroke: #7F8C9B; stroke-width: 1.5; }
-      .app { fill: #FFFFFF; stroke: #006699; stroke-width: 2; }
-      .frame { fill: none; stroke: #006699; stroke-width: 1.5; stroke-dasharray: 8 6; }
-      .pill { fill: #DCEBF5; stroke: #006699; stroke-width: 1; }
-      .pill-dlq { fill: #FFFFFF; stroke: #D02A36; stroke-width: 1.5; }
-      .pill-state { fill: #DCEBF5; stroke: #4C0099; stroke-width: 2; }
-      .edge { stroke: #4F5B68; stroke-width: 1.5; fill: none; }
-      .edge-dlq { stroke: #D02A36; stroke-width: 1.5; fill: none; }
-      .edge-out { stroke: #0B7A6A; stroke-width: 2; fill: none; }
-      .arrow { fill: #4F5B68; }
-      .arrow-dlq { fill: #D02A36; }
-      .arrow-out { fill: #0B7A6A; }
-      text { font-family: Geist, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #12171D; }
+      .bg { fill: #F5F7FB; }
+      .surface { fill: #FFFFFF; stroke: #8792A6; stroke-width: 1.5; }
+      .app { fill: #FFFFFF; stroke: #1F5FD1; stroke-width: 2; }
+      .frame { fill: none; stroke: #1F5FD1; stroke-width: 1.5; stroke-dasharray: 8 6; }
+      .pill { fill: #DCEBF5; stroke: #1F5FD1; stroke-width: 1; }
+      .pill-dlq { fill: #FFFFFF; stroke: #D42536; stroke-width: 1.5; }
+      .pill-state { fill: #DCEBF5; stroke: #0E3F8F; stroke-width: 2; }
+      .edge { stroke: #4A566B; stroke-width: 1.5; fill: none; }
+      .edge-dlq { stroke: #D42536; stroke-width: 1.5; fill: none; }
+      .edge-out { stroke: #0B7363; stroke-width: 2; fill: none; }
+      .arrow { fill: #4A566B; }
+      .arrow-dlq { fill: #D42536; }
+      .arrow-out { fill: #0B7363; }
+      text { font-family: Geist, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0B1324; }
       .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
       .h1 { font-size: 22px; font-weight: 700; }
       .h2 { font-size: 15px; font-weight: 700; }
       .sm { font-size: 12.5px; }
       .xs { font-size: 11.5px; }
-      .muted { fill: #4F5B68; }
-      .acc { fill: #006699; }
-      .err { fill: #D02A36; }
-      .hl { fill: #4C0099; }
-      .ok { fill: #0B7A6A; }
+      .muted { fill: #4A566B; }
+      .acc { fill: #1F5FD1; }
+      .err { fill: #D42536; }
+      .hl { fill: #0E3F8F; }
+      .ok { fill: #0B7363; }
       @media (prefers-color-scheme: dark) {
-        .bg { fill: #0E1217; }
-        .surface, .app { fill: #171D25; }
-        .surface { stroke: #56626F; }
-        .app { stroke: #3FA3D6; }
-        .frame { stroke: #3FA3D6; }
-        .pill { fill: #12283A; stroke: #3FA3D6; }
-        .pill-dlq { fill: #171D25; stroke: #FF7A7E; }
-        .pill-state { fill: #12283A; stroke: #B79CF0; }
-        .edge { stroke: #B0BAC6; }
-        .edge-dlq { stroke: #FF7A7E; }
-        .edge-out { stroke: #4FE0B5; }
-        .arrow { fill: #B0BAC6; }
-        .arrow-dlq { fill: #FF7A7E; }
-        .arrow-out { fill: #4FE0B5; }
-        text { fill: #EEF2F6; }
-        .muted { fill: #B0BAC6; }
-        .acc { fill: #3FA3D6; }
-        .err { fill: #FF7A7E; }
-        .hl { fill: #B79CF0; }
-        .ok { fill: #4FE0B5; }
+        .bg { fill: #0A1222; }
+        .surface, .app { fill: #131C30; }
+        .surface { stroke: #3E4D6B; }
+        .app { stroke: #5B9DFF; }
+        .frame { stroke: #5B9DFF; }
+        .pill { fill: #172845; stroke: #5B9DFF; }
+        .pill-dlq { fill: #131C30; stroke: #FF5C5C; }
+        .pill-state { fill: #172845; stroke: #8EC5FF; }
+        .edge { stroke: #A7B3C7; }
+        .edge-dlq { stroke: #FF5C5C; }
+        .edge-out { stroke: #3DD9C1; }
+        .arrow { fill: #A7B3C7; }
+        .arrow-dlq { fill: #FF5C5C; }
+        .arrow-out { fill: #3DD9C1; }
+        text { fill: #F4F7FB; }
+        .muted { fill: #A7B3C7; }
+        .acc { fill: #5B9DFF; }
+        .err { fill: #FF5C5C; }
+        .hl { fill: #8EC5FF; }
+        .ok { fill: #3DD9C1; }
       }
     </style>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker>

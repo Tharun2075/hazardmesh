@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="HazardMesh">
+
 # HazardMesh
 
 **One van hits a pothole; every van behind it gets a warning within seconds.**
