@@ -463,3 +463,47 @@ def test_dockerfile_ships_static_ui():
 def test_port_from_portNumber(monkeypatch):
     src = (REPO / "services" / "gateway" / "hazardmesh_gateway" / "__main__.py").read_text()
     assert 'os.environ.get("portNumber")' in src and "8080" in src
+
+
+# ---- harsh-braking hotspots (second hazard type) ----------------------------------------------------
+def brake(state="confirmed", n=3, cell=CELL, lat=12.9514, lon=77.6214):
+    return dict(hazard(state, n, severity=2, cell=cell), type="harsh_braking", lat=lat, lon=lon)
+
+
+def test_brake_cell_has_own_key_and_no_roaddesk_row():
+    s = State(Config(), clock=Clock())
+    ev = s.ingest("hazardmesh_hazard-state", b"c", j(hazard("confirmed", 3)))
+    evb = s.ingest("hazardmesh_hazard-state", b"hb:c", j(brake()))
+    assert [e for e, _ in evb] == ["hazard_cell"]                # no roaddesk_row for braking
+    assert evb[0][1]["type"] == "harsh_braking"
+    assert "type" not in ev[0][1]                                # pothole record unchanged
+    assert len(s.snapshot()["hazards"]) == 2                     # same cell, two layers
+    assert len(s.snapshot()["roaddesk"]) == 1
+    s.ingest("hazardmesh_hazard-state", b"hb:" + CELL.encode(), j(dict(brake(), state="expired")))
+    assert len(s.snapshot()["hazards"]) == 2                     # expired stays visible, same "hb:" entry
+    gone = s.ingest("hazardmesh_hazard-state", b"hb:" + CELL.encode(), None)   # engine tombstone key
+    assert gone[0][1]["cell_id"] == "hb:" + CELL
+    assert len(s.snapshot()["hazards"]) == 1 and "type" not in s.snapshot()["hazards"][0]
+
+
+def test_brake_advisory_passthrough_keeps_type():
+    s = State(Config(), clock=Clock())
+    a = dict(advisory(), type="harsh_braking", message="Harsh braking zone ahead 300 m, slow down")
+    ev = s.ingest("hazardmesh_advisories", b"VAN-08", j(a))
+    assert ev[0][1]["type"] == "harsh_braking" and ev[0][1]["message"].startswith("Harsh braking zone ahead")
+    ev = s.ingest("hazardmesh_advisories", b"VAN-08", j(advisory()))
+    assert "type" not in ev[0][1]
+
+
+def test_accuracy_per_type_keeps_pothole_numbers():
+    s = State(Config(), clock=Clock())
+    s.ingest("hazardmesh_truth", b"H1", j({"kind": "hazard_seeded", "hazard_id": "H1", "lat": 12.9514, "lon": 77.6214}))
+    s.ingest("hazardmesh_hazard-state", b"c", j(hazard("confirmed", 3)))
+    assert "braking" not in s.accuracy()
+    s.ingest("hazardmesh_truth", b"B1", j({"kind": "brake_seeded", "hazard_id": "B1", "lat": 12.9514, "lon": 77.6214}))
+    s.ingest("hazardmesh_truth", b"B2", j({"kind": "brake_seeded", "hazard_id": "B2", "lat": 12.97, "lon": 77.64}))
+    s.ingest("hazardmesh_hazard-state", b"hb:c", j(brake()))
+    a = s.accuracy()
+    assert (a["true_positives"], a["false_positives"], a["false_negatives"], a["recall"]) == (1, 0, 0, 1.0)
+    b = a["braking"]
+    assert (b["true_positives"], b["false_positives"], b["false_negatives"], b["recall"]) == (1, 0, 1, 0.5)

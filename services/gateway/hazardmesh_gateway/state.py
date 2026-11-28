@@ -19,11 +19,12 @@ GATEWAY_STAGE = "hazardmesh-gateway"
 HAZARD_TOPICS = ("hazard-state", "hazards-ui", "hazards", "roaddesk-queue")
 STATE_RANK = {"suspect": 0, "confirmed": 1, "expired": 2}
 HAZARD_FIELDS = ("schema_version", "cell_id", "state", "vans_confirming", "vans_required", "severity", "street_name",
-                 "lat", "lon", "first_seen_ms", "last_seen_ms", "expires_at_ms", "event_ts_ms")
+                 "lat", "lon", "first_seen_ms", "last_seen_ms", "expires_at_ms", "event_ts_ms", "type")
+BRAKE = "harsh_braking"   # second hazard type; its cells are keyed "hb:"+cell_id (same as the engine's state key)
 VAN_FIELDS = ("schema_version", "event_id", "vehicle_id", "lat", "lon", "heading_deg", "speed_kmh", "cell_id",
               "event_ts_ms")
 ADVISORY_FIELDS = ("schema_version", "vehicle_id", "cell_id", "distance_m", "severity", "message", "event_ts_ms",
-                   "valid_until_ms")
+                   "valid_until_ms", "type")
 ROADDESK_FIELDS = ("schema_version", "cell_id", "street_name", "severity", "state", "vans_confirming",
                    "first_seen_ms", "last_seen_ms")
 EARTH_M = 6_371_000.0
@@ -98,6 +99,7 @@ class State:
         self.cells: dict[str, dict] = {}
         self.removed: OrderedDict = OrderedDict()   # cell_id -> last_seen_ms at its tombstone
         self.seeded: OrderedDict[str, tuple] = OrderedDict()   # hazard_id -> (lat, lon)
+        self.seeded_brake: OrderedDict[str, tuple] = OrderedDict()   # harsh-braking hotspots, same shape
         self.stage_seen: dict[str, int] = {}
         self.stage_health: dict[str, tuple[int, dict]] = {}    # stage -> (received ms, record)
         self.rx = Counter()                                    # records received per full topic name
@@ -179,7 +181,9 @@ class State:
         cell["schema_version"] = SCHEMA_VERSION
         cell["street_name"] = cell["street_name"] if isinstance(cell["street_name"], str) else ""
         cell["vans_required"] = cell["vans_required"] if _int(cell["vans_required"]) else 3
-        cid = cell["cell_id"]
+        if cell["type"] != BRAKE:
+            del cell["type"]                   # pothole records stay exactly as before
+        cid = "hb:" + cell["cell_id"] if cell.get("type") == BRAKE else cell["cell_id"]
         gone = self.removed.get(cid)
         if gone is not None:
             if cell["last_seen_ms"] <= gone:   # a copy from another topic landing after the tombstone
@@ -187,7 +191,7 @@ class State:
             del self.removed[cid]              # a new hit after the tombstone: the cell is back
         old = self.cells.get(cid)
         if old is not None:
-            same = all(old[k] == cell[k] for k in HAZARD_FIELDS)
+            same = all(old.get(k) == cell.get(k) for k in HAZARD_FIELDS)
             if same or self._order(cell) < self._order(old):   # duplicate from another topic, or older
                 return []
         now = self.now_ms()
@@ -195,7 +199,7 @@ class State:
         self.cells[cid] = cell
         self._cap_cells()
         events = [("hazard_cell", cell)]
-        if cell["severity"] >= 2:
+        if cell["severity"] >= 2 and "type" not in cell:   # road desk gets potholes only
             events.append(("roaddesk_row", self._roaddesk_row(cell)))
         return events
 
@@ -226,6 +230,8 @@ class State:
         self.stage_seen["hazardmesh-advisor"] = self.now_ms()
         adv = {k: rec.get(k) for k in ADVISORY_FIELDS}
         adv["schema_version"] = SCHEMA_VERSION
+        if adv["type"] != BRAKE:
+            del adv["type"]
         return [("advisory", adv)]
 
     def _on_health(self, rec: dict) -> list:
@@ -254,12 +260,13 @@ class State:
         return sum(1 for t, _ in self.dlq_recent if t >= lo), dict(by)
 
     def _on_truth(self, rec: dict) -> list:
-        if rec.get("kind") == "hazard_seeded" and isinstance(rec.get("hazard_id"), str) \
+        seeded = {"hazard_seeded": self.seeded, "brake_seeded": self.seeded_brake}.get(rec.get("kind"))
+        if seeded is not None and isinstance(rec.get("hazard_id"), str) \
                 and _num(rec.get("lat")) and _num(rec.get("lon")):
-            self.seeded[rec["hazard_id"]] = (float(rec["lat"]), float(rec["lon"]))
-            self.seeded.move_to_end(rec["hazard_id"])
-            while len(self.seeded) > self.cfg.max_seeded:
-                self.seeded.popitem(last=False)
+            seeded[rec["hazard_id"]] = (float(rec["lat"]), float(rec["lon"]))
+            seeded.move_to_end(rec["hazard_id"])
+            while len(seeded) > self.cfg.max_seeded:
+                seeded.popitem(last=False)
         return []
 
     # ---- periodic ------------------------------------------------------------------------------
@@ -344,28 +351,33 @@ class State:
         with self.lock:
             if not self.seeded:
                 return None
-            confirmed = [c for c in self.cells.values() if c["state"] == "confirmed"]
-            found, fp = set(), 0
-            for c in confirmed:
-                m = [h for h, (la, lo) in self.seeded.items()
-                     if distance_m(c["lat"], c["lon"], la, lo) <= self.cfg.accuracy_match_m]
-                if m:
-                    found.update(m)
-                else:
-                    fp += 1
-            tp = len(confirmed) - fp
-            fn = len(self.seeded) - len(found)
             a = {"schema_version": SCHEMA_VERSION, "ts_ms": self.now_ms(), "window_min": self.cfg.accuracy_window_min,
-                 "true_positives": tp, "false_positives": fp, "false_negatives": fn,
-                 "false_alarm_rate": round(fp / (tp + fp), 3) if tp + fp else 0.0,
-                 "recall": round(len(found) / len(self.seeded), 3)}
+                 **self._score(False, self.seeded)}
+            if self.seeded_brake:   # per-type card: top-level fields stay potholes, braking nested
+                a["braking"] = self._score(True, self.seeded_brake)
             self.last_accuracy = a
             return a
+
+    def _score(self, brake: bool, seeded: OrderedDict) -> dict:
+        confirmed = [c for c in self.cells.values() if c["state"] == "confirmed" and ("type" in c) == brake]
+        found, fp = set(), 0
+        for c in confirmed:
+            m = [h for h, (la, lo) in seeded.items()
+                 if distance_m(c["lat"], c["lon"], la, lo) <= self.cfg.accuracy_match_m]
+            if m:
+                found.update(m)
+            else:
+                fp += 1
+        tp = len(confirmed) - fp
+        fn = len(seeded) - len(found)
+        return {"true_positives": tp, "false_positives": fp, "false_negatives": fn,
+                "false_alarm_rate": round(fp / (tp + fp), 3) if tp + fp else 0.0,
+                "recall": round(len(found) / len(seeded), 3)}
 
     def snapshot(self) -> dict:
         with self.lock:
             cells = sorted(self.cells.values(), key=lambda c: c["last_seen_ms"])
             return {"schema_version": SCHEMA_VERSION, "server_ts_ms": self.now_ms(),
                     "vans": list(self.vans.values()), "hazards": cells,
-                    "roaddesk": [self._roaddesk_row(c) for c in cells if c["severity"] >= 2],
+                    "roaddesk": [self._roaddesk_row(c) for c in cells if c["severity"] >= 2 and "type" not in c],
                     "health": self.last_health, "accuracy": self.last_accuracy}

@@ -62,6 +62,7 @@ TypeScript mirror: `src/types.ts` (keep both in sync; this file wins on conflict
 | last_seen_ms | int | |
 | expires_at_ms | int | last_seen_ms + TTL |
 | event_ts_ms | int | event time of the hit that changed the cell |
+| type | string, optional | `"harsh_braking"` for a harsh-braking hotspot (UI key `"hb:"+cell_id`, own layer, never on the road desk); absent for potholes |
 | gateway_ts_ms | int | |
 
 ### `hazard_removed` (tombstone on `hazardmesh_hazard-state`)
@@ -82,6 +83,7 @@ TypeScript mirror: `src/types.ts` (keep both in sync; this file wins on conflict
 | message | string | e.g. `"Hazard ahead 300 m, slow down"`. The word "safe" is never used |
 | event_ts_ms | int | |
 | valid_until_ms | int | UI hides the advisory after this |
+| type | string, optional | `"harsh_braking"` for "Harsh braking zone ahead"; absent for potholes |
 
 ### `latency_sample`
 | field | type | note |
@@ -135,6 +137,7 @@ The UI also measures this for every `van_position` and `hazard_cell`.
 | false_negatives | int | seeded hazards not confirmed |
 | false_alarm_rate | float | fp / (tp + fp), 0..1, null-safe: 0 when no confirmed cells |
 | recall | float | tp / (tp + fn), 0..1 |
+| braking | object, optional | same tp/fp/fn/false_alarm_rate/recall fields for harsh-braking hotspots; present once the sim seeds them. Top-level fields stay potholes only |
 
 ## Mock source
 `src/mock.ts` emits the same events for 40 vans around Koramangala / HSR Layout / Indiranagar
