@@ -2,6 +2,7 @@
 
 <prefix>roaddesk-queue -> collection `roaddesk`      (one document per cell, _id = cell_id)
 <prefix>hazard-state   -> collection `hazard_state`  (one document per cell; a tombstone deletes it)
+Harsh-braking hotspots (type "harsh_braking") share hazard-state with _id = "hb:"+cell_id, the engine's key.
 
 Idempotent: a document is only replaced by a record whose event_ts_ms is the same or newer, so a
 replay (restart, rebalance, duplicate delivery) never rolls a cell back and never adds documents.
@@ -55,6 +56,9 @@ class Op:
     doc: dict = field(default_factory=dict)
 
 
+BRAKE_PREFIX = "hb:"
+
+
 def _key(key) -> str | None:
     if key is None:
         return None
@@ -68,7 +72,7 @@ def to_op(cfg: Config, topic: str, key, value, partition: int, offset: int, now_
         return None, "bad:topic"
     k = _key(key)
     if value is None:
-        if coll == cfg.state_collection and k and CELL_RE.match(k):
+        if coll == cfg.state_collection and k and CELL_RE.match(k.removeprefix(BRAKE_PREFIX)):
             return Op("delete", coll, k), "ok"
         return None, "tombstone-ignored"
     try:
@@ -80,7 +84,8 @@ def to_op(cfg: Config, topic: str, key, value, partition: int, offset: int, now_
     cell = rec.get("cell_id")
     if not isinstance(cell, str) or not CELL_RE.match(cell):
         return None, "bad:cell_id"
-    if k is not None and k != cell:
+    doc_id = BRAKE_PREFIX + cell if rec.get("type") == "harsh_braking" else cell
+    if k is not None and k != doc_id:
         return None, "bad:key-mismatch"
     ts = rec.get("event_ts_ms")
     if not isinstance(ts, int) or isinstance(ts, bool) or ts < 0:
@@ -89,7 +94,7 @@ def to_op(cfg: Config, topic: str, key, value, partition: int, offset: int, now_
     doc.pop("_id", None)
     doc["archived_ms"] = now_ms
     doc["kafka"] = {"topic": topic, "partition": partition, "offset": offset}
-    return Op("upsert", coll, cell, ts, doc), "ok"
+    return Op("upsert", coll, doc_id, ts, doc), "ok"
 
 
 class Archiver:

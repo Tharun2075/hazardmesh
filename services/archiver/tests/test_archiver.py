@@ -223,3 +223,18 @@ def test_config_from_env():
     c = Config.from_env({"TOPIC_PREFIX": "x_", "ARCHIVER_BATCH_MAX": "7", "ARCHIVER_FLUSH_S": "0.5"})
     assert c.routes() == {"x_roaddesk-queue": "roaddesk", "x_hazard-state": "hazard_state"}
     assert (c.batch_max, c.flush_s) == (7, 0.5)
+
+
+def test_brake_hotspot_stored_beside_pothole_and_tombstoned_alone():
+    a = arch()
+    hb = dict(hazard(), type="harsh_braking")
+    a.add(HS, CELL.encode(), enc(hazard()), 0, 0)
+    a.add(HS, ("hb:" + CELL).encode(), enc(hb), 0, 1)
+    a.flush()
+    assert a.store.db["hazard_state"][CELL].get("type") is None
+    assert a.store.db["hazard_state"]["hb:" + CELL]["type"] == "harsh_braking"
+    a.add(HS, ("hb:" + CELL).encode(), None, 0, 2)
+    a.flush()
+    assert "hb:" + CELL not in a.store.db["hazard_state"] and CELL in a.store.db["hazard_state"]
+    op, reason = to_op(CFG, HS, CELL.encode(), enc(hb), 0, 3, T0)   # brake record under a pothole key
+    assert op is None and reason == "bad:key-mismatch"
