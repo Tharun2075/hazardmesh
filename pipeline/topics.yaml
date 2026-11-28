@@ -70,4 +70,8 @@ topics:
     key: null
     schema: research only (Condense Library Data Simulator, Telematics type; see research/condense-live/BG-SIM.md)
     producer: Condense Library "Data Simulator" (Telematics), background traffic only
-    consumers: none (not read by the engine; it only adds realistic load on the cluster)
+    consumers: hazardmesh-fleet-health (vehicle maintenance alerts; not read by the engine)
+  - name: vehicle-alerts
+    key: vehicle_id
+    schema: schemas/vehicle-alert.json
+    producer: hazardmesh-fleet-health

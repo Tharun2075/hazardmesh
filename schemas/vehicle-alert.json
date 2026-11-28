@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Tharun2075/hazardmesh/schemas/vehicle-alert.json",
+  "title": "hazardmesh vehicle maintenance alert",
+  "description": "One alert state change from hazardmesh-fleet-health (topic <prefix>vehicle-alerts, key = vehicle_id). A rule is raised after N of the last M readings break its threshold and cleared after C normal readings in a row.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "alert_id": {"type": "string", "minLength": 1, "maxLength": 160},
+    "vehicle_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "rule": {"type": "string", "enum": ["low_tyre_pressure", "tyre_imbalance", "engine_overheat", "low_fuel"]},
+    "state": {"type": "string", "enum": ["raised", "cleared"]},
+    "severity": {"type": "integer", "minimum": 1, "maximum": 3, "description": "3 = stop soon, 2 = service soon, 1 = cleared"},
+    "value": {"type": "number", "description": "reading that triggered the change"},
+    "threshold": {"type": "number"},
+    "unit": {"type": "string", "enum": ["psi", "C", "pct"]},
+    "where": {"type": "string", "enum": ["frontLeft", "frontRight", "rearLeft", "rearRight", "front", "rear"], "description": "wheel or axle, tyre rules only"},
+    "readings": {"type": "integer", "minimum": 1, "description": "N: abnormal readings needed to raise"},
+    "window": {"type": "integer", "minimum": 1, "description": "M: readings looked at"},
+    "since_ts_ms": {"type": "integer", "minimum": 0, "description": "first abnormal reading of this alert, epoch ms UTC"},
+    "event_ts_ms": {"type": "integer", "minimum": 0, "description": "reading that changed the state, epoch ms UTC"},
+    "emitted_ms": {"type": "integer", "minimum": 0},
+    "message": {"type": "string", "maxLength": 200}
+  },
+  "required": ["schema_version", "alert_id", "vehicle_id", "rule", "state", "severity", "value", "threshold", "unit",
+               "readings", "window", "since_ts_ms", "event_ts_ms", "emitted_ms", "message"],
+  "additionalProperties": false
+}

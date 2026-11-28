@@ -1,0 +1,1 @@
+{"schema_version": 1, "event_id": null, "reason": "out_of_range", "detail": "fuelLevel=140 outside 0..100", "stage": "hazardmesh-fleet-health", "source_topic": "hazardmesh_bg-telemetry", "dlq_ts_ms": 1795867200000, "original": {"vehicleId": "48213907", "timestamp": 1795867200, "fuelLevel": 140}}

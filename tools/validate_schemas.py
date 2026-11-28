@@ -3,7 +3,7 @@
 
 usage: validate_schemas.py [--schema NAME] FILE...
 The schema is taken from --schema, else from the file name prefix (raw-*, hazard-*, advisory-*,
-dlq-*, truth-*). Files under samples/bad/ are EXPECTED to fail; everything else must pass.
+dlq-*, truth-*, vehicle-alert-*). Files under samples/bad/ are EXPECTED to fail; everything else must pass.
 A file may hold one JSON object or JSON Lines. Exit 0 when every expectation holds.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCHEMA_DIR = ROOT / "schemas"
-NAMES = ("raw", "hazard", "advisory", "dlq", "truth")
+NAMES = ("raw", "hazard", "advisory", "dlq", "truth", "vehicle-alert")
 
 
 def load_validators() -> dict[str, Draft202012Validator]:

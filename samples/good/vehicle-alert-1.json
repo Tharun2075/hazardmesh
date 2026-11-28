@@ -1,0 +1,1 @@
+{"schema_version": 1, "alert_id": "48213907-engine_overheat-1795867200000", "vehicle_id": "48213907", "rule": "engine_overheat", "state": "raised", "severity": 3, "value": 112.0, "threshold": 105.0, "unit": "C", "readings": 3, "window": 3, "since_ts_ms": 1795867184000, "event_ts_ms": 1795867200000, "emitted_ms": 1795867200412, "message": "Engine temperature 112 C, above 105 C"}

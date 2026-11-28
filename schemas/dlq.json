@@ -24,7 +24,8 @@
         "missing_field",
         "bad_type",
         "bad_json",
-        "future_ts"
+        "future_ts",
+        "out_of_range"
       ]
     },
     "detail": {

@@ -1,0 +1,1 @@
+{"schema_version": 1, "alert_id": "48213907-brake_wear-1795867200000", "vehicle_id": "48213907", "rule": "brake_wear", "state": "raised", "severity": 2, "value": 1.0, "threshold": 2.0, "unit": "pct", "readings": 3, "window": 3, "since_ts_ms": 1795867184000, "event_ts_ms": 1795867200000, "emitted_ms": 1795867200412, "message": "x"}
