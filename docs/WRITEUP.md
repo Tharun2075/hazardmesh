@@ -1,7 +1,7 @@
 # HazardMesh: submission write-up
 
 Team HazardMesh. Author: Dr. Tharun Reddy Kandukuri. Configure 2026 (Condense mobility hackathon).
-Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: https://youtu.be/96zSXlEmSIA (3:44). At 1:06 the voice says "6 live nodes" (the core pipeline); the 7th node, fleet-health, is added at 1:33, and the versions card at 1:29 lists all 7. The video was recorded with fleet-health 1.0.1; 1.1.0 (own committing consumer group, E21) went live after. Repository commit judged: the full SHA given in the submission form (the latest commit on `main` at submission).
+Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`. Demo video: https://youtu.be/96zSXlEmSIA (3:44). At 1:06 the voice says "6 live nodes" (the core pipeline); the 7th node, fleet-health, is added at 1:33, and the versions card at 1:29 lists all 7. The video was recorded with fleet-health 1.0.1; 1.1.0 (own committing consumer group, E21) went live after. The lag card at 1:43 shows the 2 consumer groups of that time; docs/shots/kafka-lag.png shows all 3 (engine, archiver, fleet-health). Repository commit judged: the full SHA given in the submission form (the latest commit on `main` at submission).
 
 **Pitch:** one van hits a pothole; every van behind it gets a warning within seconds.
 

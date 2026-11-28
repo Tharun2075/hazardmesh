@@ -16,7 +16,7 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 - Live demo: `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`
 - Demo video (3:44): https://youtu.be/96zSXlEmSIA. At 1:06 the voice says "6 live nodes" (the core pipeline);
   the 7th node, fleet-health, is added at 1:33, and the versions card at 1:29 lists all 7.
-  The video was recorded with fleet-health 1.0.1; 1.1.0 (own committing consumer group, E21) went live after.
+  The video was recorded with fleet-health 1.0.1; 1.1.0 (own committing consumer group, E21) went live after. The lag card at 1:43 shows the 2 consumer groups of that time; docs/shots/kafka-lag.png shows all 3 (engine, archiver, fleet-health).
 - Team: HazardMesh. Author: Dr. Tharun Reddy Kandukuri.
 - Write-up: [docs/WRITEUP.md](docs/WRITEUP.md). Condense details: [docs/CONDENSE.md](docs/CONDENSE.md).
   Declarations (AI tools, licences, data): [DECLARATIONS.md](DECLARATIONS.md).
