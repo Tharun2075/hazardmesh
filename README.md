@@ -80,6 +80,7 @@ Expose HTTPs, canvas, logs and observability): [docs/CONDENSE.md](docs/CONDENSE.
 - `services/advisor/` positions x confirmed hazards -> advisories (Transform)
 - `services/gateway/` FastAPI: Kafka -> one SSE stream, serves the dashboard, `/health` (Output Connector)
 - `services/archiver/` road-desk queue and hazard state -> MongoDB Atlas, upsert per cell (Output Connector)
+- `services/fleet-health/` Condense Data Simulator telemetry -> per-vehicle maintenance alerts (Transform)
 - `web/` the dashboard (Vite + TypeScript, MapLibre GL, deck.gl, h3-js); contract in `web/CONTRACT.md`
 - `schemas/` JSON Schemas (draft 2020-12) for every topic; `samples/good` and `samples/bad` test records
 - `pipeline/topics.yaml` every topic, key, schema, producer and config (prefix from `TOPIC_PREFIX`)
@@ -236,9 +237,10 @@ calls this route and holds no token.
 
 ## Tests
 No network is needed; Kafka is faked. Run from the repo root inside the venv from path A; the loop
-installs each service's requirements plus `requirements-test.txt` (pytest) before testing it.
+installs each service's requirements plus `requirements-test.txt` (pytest) before testing it. Expected:
+sim 15, engine 47, advisor 13, gateway 32, archiver 18, fleet-health 31 passed (156 in total).
 ```
-for s in sim engine advisor gateway archiver; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
+for s in sim engine advisor gateway archiver fleet-health; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
 python tools/validate_schemas.py samples/good/*.json samples/bad/*.json    # good valid, every bad rejected
 cd web && npm ci && npm run build                                         # tsc --noEmit + vite build
 tools/guard-scan.sh                                                       # no secrets, keys or IP literals

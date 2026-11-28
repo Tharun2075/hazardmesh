@@ -38,6 +38,10 @@ A streaming pipeline on Condense crowd-confirms road hazards from shocks felt by
    hard brakes never reached 3 distinct vans in a cell in a simulated hour, which is why N is 3.
 4. `hazardmesh-gateway` serves one live SSE stream and the dashboard at a public HTTPS path that
    Condense exposes.
+5. `hazardmesh-fleet-health` reads the Condense Library Data Simulator's vehicle telemetry and raises
+   per-vehicle maintenance alerts: low tyre pressure, tyre imbalance on an axle, engine overheating and
+   low fuel. A rule raises only after 3 bad readings in a row and clears after 3 normal ones; bad
+   records go to the same dead-letter topic ([CONDENSE.md](CONDENSE.md), section 2c).
 
 Architecture: [architecture.svg](architecture.svg). Run and reproduce: [../README.md](../README.md).
 
@@ -88,6 +92,12 @@ Details: [CONDENSE.md](CONDENSE.md).
   minutes and 3/3 at 60. Live on Condense, 7 readings of the public accuracy card every 10 min,
   2026-11-28 03:07Z-04:09Z (15-min scoring window): braking recall 0.667 (TP 2, FN 1) in the first
   reading and 1.0 in the other 6, FP 0 in all 7; potholes recall 1.0, FP 0 in all 7.
+- Vehicle health and predictive maintenance, one of the domains Bosch MPS and Zeliot name for Condense:
+  the fleet-health node turns the same telemetry stream into per-vehicle alerts a fleet manager can act
+  on before a breakdown (a tyre losing pressure, an engine running hot, a van about to run dry). The tyre
+  limit follows FMVSS 138 (warn at 25 % below placard); the imbalance, overheating and fuel limits are
+  rules of thumb and are configurable. This vehicle data is synthetic: it comes from the Condense Data
+  Simulator, not from real vans.
 - Human in the loop: the road desk reviews each cell; HazardMesh never dispatches crews, never controls
   a vehicle and never scores drivers. Emergencies stay with 112, a control room and the AIS-140
   emergency button.
@@ -153,7 +163,8 @@ GL, deck.gl and h3-js; OpenStreetMap data and OpenFreeMap tiles. Licences: [LICE
   prefix works.
 
 ## Limitations
-- Synthetic data only: vans, shocks and potholes are simulated; accuracy is measured against the
+- Synthetic data only: vans, shocks and potholes are simulated, and the fleet-health telemetry comes
+  from the Condense Data Simulator; accuracy is measured against the
   simulator's ground truth, not real roads. It is a prototype, not a certified product.
 - A pothole that fewer than 3 distinct vans cross within 15 minutes is never confirmed.
 - One Bengaluru box; a fixed 60-minute TTL, restarted only by a corroborated hit (2 or more vans within 15 min, ENGINE_REFRESH_VANS default 2; no decay or repair flow); one replica per service; the Atlas archive is a single free M0 cluster.
