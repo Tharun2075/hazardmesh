@@ -7,6 +7,7 @@ import type {
   RoaddeskRow,
   TopicHealth,
   VanPosition,
+  VehicleAlert,
 } from './types';
 
 export interface UIHandlers {
@@ -30,9 +31,20 @@ export interface HmUI {
   ): void;
   setRoaddesk(rows: RoaddeskRow[]): void;
   setAccuracy(a: AccuracyStats | null): void;
+  setAlerts(alerts: VehicleAlert[]): void;
+  addAlert(a: VehicleAlert): void;
   setInjectAvailable(on: boolean): void;
   showToast(a: Advisory): void;
 }
+
+const ALERT_LABELS: Record<VehicleAlert['rule'], string> = {
+  low_tyre_pressure: 'Low tyre pressure',
+  tyre_imbalance: 'Tyre imbalance',
+  engine_overheat: 'Engine hot',
+  low_fuel: 'Low fuel',
+};
+const ALERT_UNITS: Record<VehicleAlert['unit'], string> = { psi: ' psi', C: ' °C', pct: '%' };
+const MAX_ALERTS_SHOWN = 6;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COMPASS_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
@@ -445,7 +457,18 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
   accCard.appendChild(el('p', 'hm-footnote', 'Measured against synthetic ground truth.'));
   sidebar.appendChild(accCard);
 
-  // (e) Van list card
+  // (e) Vehicle health card: last fleet-health alerts (raised / cleared, reading vs limit)
+  const alertCard = el('section', 'hm-card');
+  alertCard.appendChild(el('h2', 'hm-card-title', 'Vehicle health'));
+  const alertEmpty = el('p', 'hm-muted-text', 'No alerts yet');
+  alertCard.appendChild(alertEmpty);
+  const alertList = el('ul', 'hm-alert-list');
+  alertList.setAttribute('aria-live', 'polite');
+  alertCard.appendChild(alertList);
+  sidebar.appendChild(alertCard);
+  let alerts: VehicleAlert[] = [];
+
+  // (f) Van list card
   const vanListCard = el('section', 'hm-card');
   vanListCard.appendChild(el('h2', 'hm-card-title', 'Active vans'));
   const vanListWrap = el('div', 'hm-van-list');
@@ -862,6 +885,28 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
     }
   };
 
+  const renderAlerts = (): void => {
+    alertEmpty.hidden = alerts.length > 0;
+    alertList.replaceChildren();
+    for (const a of alerts.slice(-MAX_ALERTS_SHOWN).reverse()) {
+      const li = el('li', `hm-alert hm-alert--${a.state}`);
+      const top = el('div', 'hm-alert-top');
+      top.appendChild(el('span', `hm-alert-state hm-alert-state--${a.state}`, a.state === 'raised' ? 'Raised' : 'Cleared'));
+      top.appendChild(el('span', 'hm-alert-vehicle hm-mono', a.vehicle_id));
+      top.appendChild(el('span', 'hm-alert-time hm-mono', formatTimeLocal(a.event_ts_ms)));
+      li.appendChild(top);
+      const unit = ALERT_UNITS[a.unit] ?? ` ${a.unit}`;
+      const what = `${ALERT_LABELS[a.rule] ?? a.rule}${a.where ? ` (${a.where.replace(/([A-Z])/g, ' $1').toLowerCase()})` : ''}`;
+      li.appendChild(el('div', 'hm-alert-reading hm-mono', `${what}: ${a.value}${unit} vs limit ${a.threshold}${unit}`));
+      alertList.appendChild(li);
+    }
+  };
+  const setAlerts = (list: VehicleAlert[]): void => { alerts = list.slice(-20); renderAlerts(); };
+  const addAlert = (a: VehicleAlert): void => {
+    alerts = [...alerts.filter((x) => x.alert_id !== a.alert_id || x.state !== a.state), a].slice(-20);
+    renderAlerts();
+  };
+
   const showToast = (a: Advisory): void => {
     while (toastStack.children.length >= 3) {
       toastStack.firstElementChild?.remove();
@@ -887,6 +932,8 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
     setHazardCounts,
     setRoaddesk,
     setAccuracy,
+    setAlerts,
+    addAlert,
     setInjectAvailable: (on: boolean) => { injectBtn.hidden = !on; },
     showToast,
   };

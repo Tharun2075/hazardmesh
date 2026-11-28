@@ -1,6 +1,6 @@
 """hazardmesh-gateway: FastAPI. One SSE stream for the UI (web-draft/CONTRACT.md), /health, /demo/inject.
 
-GET /events (alias /sse): `snapshot` first, then live events; `: ping` every 15 s. Public and read-only by
+GET /events (alias /sse): `snapshot` first, then live events (incl. `vehicle_alert` from fleet-health); `: ping` every 15 s. Public and read-only by
 design (synthetic vans on OSM roads, no personal data); bounded by SSE_MAX_CLIENTS and a per-client queue
 (a client that falls behind is disconnected, its browser reconnects and gets a fresh snapshot).
 GET /roaddesk.geojson, /roaddesk.csv: confirmed potholes and braking hotspots as Open311-style rows for a
@@ -227,7 +227,8 @@ def create_app(cfg: Config | None = None, settings: Settings | None = None, feed
         return {"status": "ok", "service": "hazardmesh-gateway", "server_ts_ms": state.now_ms(),
                 "kafka": feed.status.as_dict() if feed is not None else {"state": "off"},
                 "clients": len(bc), "clients_dropped": bc.dropped, "vans": len(state.vans), "cells": len(state.cells),
-                "bad_records": state.bad, "stages": h.get("stages", state.stage_states())}
+                "bad_records": state.bad, "stages": h.get("stages", state.stage_states()),
+                "fleet_health": state.fleet_health()}
 
     def civic_rows() -> list[dict]:
         with state.lock:

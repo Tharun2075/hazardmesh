@@ -31,6 +31,7 @@ TypeScript mirror: `src/types.ts` (keep both in sync; this file wins on conflict
 | roaddesk | `roaddesk_row[]` | current queue |
 | health | `topic_health` or null | |
 | accuracy | `accuracy_stats` or null | |
+| alerts | `vehicle_alert[]` | last 20 fleet-health alerts, oldest first |
 
 ### `van_position` (topic `hazardmesh_positions`, key = vehicle)
 | field | type | note |
@@ -138,6 +139,28 @@ The UI also measures this for every `van_position` and `hazard_cell`.
 | false_alarm_rate | float | fp / (tp + fp), 0..1, null-safe: 0 when no confirmed cells |
 | recall | float | tp / (tp + fn), 0..1 |
 | braking | object, optional | same tp/fp/fn/false_alarm_rate/recall fields for harsh-braking hotspots; present once the sim seeds them. Top-level fields stay potholes only |
+
+### `vehicle_alert` (topic `hazardmesh_norm-telemetry`, from fleet-health)
+Fields from `schemas/vehicle-alert.json`; the gateway passes them through and adds `gateway_ts_ms`.
+| field | type | note |
+|---|---|---|
+| schema_version | int | 1 |
+| alert_id | string | |
+| vehicle_id | string | |
+| rule | `"low_tyre_pressure"` \| `"tyre_imbalance"` \| `"engine_overheat"` \| `"low_fuel"` | |
+| state | `"raised"` \| `"cleared"` | |
+| severity | int | 1..3 |
+| value | float | reading |
+| threshold | float | limit |
+| unit | `"psi"` \| `"C"` \| `"pct"` | |
+| where | string, optional | tyre position |
+| readings | int | abnormal readings needed to raise |
+| window | int | readings the rule looks at |
+| since_ts_ms | int | first breaking reading |
+| event_ts_ms | int | telemetry time |
+| emitted_ms | int | fleet-health wall clock |
+| message | string | plain-words line |
+| gateway_ts_ms | int | gateway receive clock |
 
 ## Mock source
 `src/mock.ts` emits the same events for 40 vans around Koramangala / HSR Layout / Indiranagar

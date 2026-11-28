@@ -507,3 +507,107 @@ def test_accuracy_per_type_keeps_pothole_numbers():
     assert (a["true_positives"], a["false_positives"], a["false_negatives"], a["recall"]) == (1, 0, 0, 1.0)
     b = a["braking"]
     assert (b["true_positives"], b["false_positives"], b["false_negatives"], b["recall"]) == (1, 0, 1, 0.5)
+
+
+# ---- fleet-health vehicle alerts (gateway 1.7.0) -------------------------------------------------
+ALERTS = "hazardmesh_norm-telemetry"
+OLD_HEALTH_KEYS = {"status", "service", "server_ts_ms", "kafka", "clients", "clients_dropped", "vans", "cells",
+                   "bad_records", "stages"}
+
+
+def sample(name, kind="good"):
+    return json.loads((REPO / "samples" / kind / f"{name}.json").read_text())
+
+
+def alert_at(ms, **kw):
+    a = sample("vehicle-alert-1")
+    a.update({"alert_id": f"al-{ms}", "event_ts_ms": ms - 500, "emitted_ms": ms, **kw})
+    return a
+
+
+def test_vehicle_alert_parse_matches_schema_and_contract():
+    s = State(Config(), clock=Clock())
+    valid = schema("vehicle-alert")
+    for name in ("vehicle-alert-1", "vehicle-alert-2-cleared"):
+        rec = sample(name)
+        [(ev, a)] = s.ingest(ALERTS, rec["vehicle_id"].encode(), j(rec))
+        assert ev == "vehicle_alert" and a["gateway_ts_ms"] == T0
+        assert not list(valid.iter_errors({k: v for k, v in a.items() if k != "gateway_ts_ms"}))
+        assert (a["vehicle_id"], a["state"], a["value"], a["threshold"]) == \
+            (rec["vehicle_id"], rec["state"], rec["value"], rec["threshold"])
+    block = CONTRACT.read_text().split("### `vehicle_alert`")[1].split("###")[0]
+    contract = {m for m in re.findall(r"^\| ([a-z_]+) \|", block, re.M) if m != "field"}
+    assert contract == set(st.ALERT_FIELDS) | {"gateway_ts_ms"}
+    assert s.bad == 0 and [a["state"] for a in s.snapshot()["alerts"]] == ["raised", "cleared"]
+
+
+def test_bad_vehicle_alerts_are_ignored_and_counted():
+    s = State(Config(), clock=Clock())
+    bad = [sample("vehicle-alert-missing-vehicle", "bad"), {**sample("vehicle-alert-1"), "state": "open"},
+           {**sample("vehicle-alert-1"), "value": "hot"}, {**sample("vehicle-alert-1"), "event_ts_ms": None}]
+    for rec in bad:
+        assert s.ingest(ALERTS, b"k", j(rec)) == []
+    assert s.ingest(ALERTS, b"k", b"{nope") == []
+    assert s.bad == len(bad) + 1 and s.snapshot()["alerts"] == []
+    assert s.fleet_health() == {"alerts_last_10min": 0, "last_alert_ts": None}
+
+
+def test_snapshot_keeps_last_n_alerts_oldest_first():
+    s = State(Config(max_alerts=5), clock=Clock())
+    for i in range(12):
+        s.ingest(ALERTS, b"k", j(alert_at(T0 - 12_000 + i * 1000)))
+    got = s.snapshot()["alerts"]
+    assert [a["alert_id"] for a in got] == [f"al-{T0 - 12_000 + i * 1000}" for i in range(7, 12)]
+
+
+def test_fleet_health_counts_last_10_min_and_alerts_topic_from_env(monkeypatch):
+    clock = Clock()
+    s = State(Config(), clock=clock)
+    for ms in (T0 - 11 * 60_000, T0 - 9 * 60_000, T0 - 1000):
+        s.ingest(ALERTS, b"k", j(alert_at(ms)))
+    assert s.fleet_health() == {"alerts_last_10min": 2, "last_alert_ts": T0 - 1000}
+    clock.t += 590                                         # window now starts at T0 - 10 s
+    assert s.fleet_health()["alerts_last_10min"] == 1
+    monkeypatch.setenv("GATEWAY_ALERTS_TOPIC", "vehicle-alerts")
+    cfg = Config.from_env()
+    assert cfg.alerts_topic == "vehicle-alerts" and Config().alerts_topic == "norm-telemetry"
+    s2 = State(cfg, clock=Clock())
+    assert s2.ingest("hazardmesh_vehicle-alerts", b"k", j(alert_at(T0)))[0][0] == "vehicle_alert"
+    assert s2.ingest(ALERTS, b"k", j(alert_at(T0))) == []        # not the alerts topic here: ignored as before
+
+
+def test_health_keeps_old_keys_and_adds_fleet_health():
+    app, feed, _ = make()
+    with TestClient(app) as c:
+        h = c.get("/health").json()
+        assert set(h) == OLD_HEALTH_KEYS | {"fleet_health"}
+        assert h["fleet_health"] == {"alerts_last_10min": 0, "last_alert_ts": None}
+        feed.push(ALERTS, b"48213907", j(alert_at(int(time.time() * 1000))))
+        deadline = time.time() + 5
+        while c.get("/health").json()["fleet_health"]["alerts_last_10min"] == 0 and time.time() < deadline:
+            time.sleep(0.02)
+        h = c.get("/health").json()
+        assert set(h) == OLD_HEALTH_KEYS | {"fleet_health"} and h["fleet_health"]["alerts_last_10min"] == 1
+        assert isinstance(h["fleet_health"]["last_alert_ts"], int)
+
+
+def test_sse_event_types_are_pinned_and_vehicle_alert_is_live():
+    app, feed, _ = make(max_events=3)
+    with TestClient(app) as c:
+        feed.push(ALERTS, b"48213907", j(alert_at(T0 - 5000)))                             # before connect
+        push_when_connected(app, feed, [(ALERTS, b"48213907", j(alert_at(T0, state="cleared"))),
+                                        ("hazardmesh_positions", b"VAN-07", j(position()))])
+        with c.stream("GET", "/events") as r:
+            body = "".join(r.iter_text())
+    evs = parse_sse(body)
+    assert evs[0][0] == "snapshot" and [a["state"] for a in evs[0][1]["alerts"]] == ["raised"]
+    assert [e[0] for e in evs[1:]] == ["vehicle_alert", "van_position"]
+    assert evs[1][1]["state"] == "cleared"
+    src = (REPO / "services" / "gateway" / "hazardmesh_gateway" / "state.py").read_text() + \
+        (REPO / "services" / "gateway" / "hazardmesh_gateway" / "app.py").read_text()
+    contract = set(re.findall(r"^### `([a-z_]+)`", CONTRACT.read_text(), re.M))
+    assert {"snapshot", "van_position", "latency_sample", "advisory", "hazard_cell", "roaddesk_row", "hazard_removed",
+            "topic_health", "accuracy_stats", "vehicle_alert"} <= contract
+    for ev in ("van_position", "latency_sample", "advisory", "hazard_cell", "roaddesk_row", "hazard_removed",
+               "topic_health", "accuracy_stats", "vehicle_alert", "snapshot"):
+        assert f'"{ev}"' in src, ev

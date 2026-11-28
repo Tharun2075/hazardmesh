@@ -51,10 +51,20 @@ export interface AccuracyStats {
   /** harsh-braking hotspots, same fields; top-level fields are potholes */
   braking?: Pick<AccuracyStats, 'true_positives' | 'false_positives' | 'false_negatives' | 'false_alarm_rate' | 'recall'>;
 }
+/** Fleet-health alert (schemas/vehicle-alert.json), passed through by the gateway. */
+export type AlertRule = 'low_tyre_pressure' | 'tyre_imbalance' | 'engine_overheat' | 'low_fuel';
+export interface VehicleAlert {
+  schema_version: number; alert_id: string; vehicle_id: string; rule: AlertRule; state: 'raised' | 'cleared';
+  severity: number; value: number; threshold: number; unit: 'psi' | 'C' | 'pct'; where?: string;
+  readings: number; window: number; since_ts_ms: number; event_ts_ms: number; emitted_ms: number; message: string;
+  gateway_ts_ms?: number;
+}
 export interface HazardRemoved { schema_version: number; cell_id: string; gateway_ts_ms: number }
 export interface Snapshot {
   schema_version: number; server_ts_ms: number; vans: VanPosition[]; hazards: HazardCell[];
   roaddesk: RoaddeskRow[]; health: TopicHealth | null; accuracy: AccuracyStats | null;
+  /** last 20 fleet-health alerts, oldest first (gateway 1.7.0+; absent from older gateways) */
+  alerts?: VehicleAlert[];
 }
 /** One SSE message: `type` is the SSE event name, `data` its JSON body. */
 export type HmEvent =
@@ -66,9 +76,11 @@ export type HmEvent =
   | { type: 'latency_sample'; data: LatencySample }
   | { type: 'topic_health'; data: TopicHealth }
   | { type: 'roaddesk_row'; data: RoaddeskRow }
-  | { type: 'accuracy_stats'; data: AccuracyStats };
+  | { type: 'accuracy_stats'; data: AccuracyStats }
+  | { type: 'vehicle_alert'; data: VehicleAlert };
 export type HmEventType = HmEvent['type'];
 export const EVENT_TYPES: HmEventType[] = [
   'snapshot', 'van_position', 'hazard_cell', 'hazard_removed', 'advisory', 'latency_sample', 'topic_health', 'roaddesk_row', 'accuracy_stats',
+  'vehicle_alert',
 ];
 export type ConnStatus = 'mock' | 'connecting' | 'live' | 'reconnecting';

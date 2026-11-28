@@ -9,7 +9,29 @@ import {
   type RoaddeskRow,
   type TopicHealth,
   type VanPosition,
+  type VehicleAlert,
 } from './types';
+
+/** Mock fleet-health alerts: same shape as schemas/vehicle-alert.json, cycling raised -> cleared. */
+const MOCK_ALERT_RULES: Array<Pick<VehicleAlert, 'rule' | 'unit' | 'where' | 'threshold' | 'severity'> & { bad: number; good: number }> = [
+  { rule: 'low_tyre_pressure', unit: 'psi', where: 'rearLeft', threshold: 28, severity: 2, bad: 24.5, good: 32 },
+  { rule: 'engine_overheat', unit: 'C', threshold: 105, severity: 3, bad: 112, good: 92 },
+  { rule: 'low_fuel', unit: 'pct', threshold: 10, severity: 1, bad: 7, good: 45 },
+  { rule: 'tyre_imbalance', unit: 'psi', where: 'front', threshold: 4, severity: 2, bad: 6.5, good: 1 },
+];
+function mockAlert(n: number, nowMs: number): VehicleAlert {
+  const r = MOCK_ALERT_RULES[Math.floor(n / 2) % MOCK_ALERT_RULES.length];
+  const vehicle_id = `VAN-${String((Math.floor(n / 2) % 6) + 1).padStart(2, '0')}`;
+  const raised = n % 2 === 0;
+  const value = raised ? r.bad : r.good;
+  const { bad: _b, good: _g, ...rule } = r;
+  return {
+    schema_version: 1, alert_id: `${vehicle_id}:${r.rule}${r.where ? `:${r.where}` : ''}`, vehicle_id, ...rule,
+    state: raised ? 'raised' : 'cleared', value, readings: raised ? 3 : 2, window: 5,
+    since_ts_ms: nowMs - 6_000, event_ts_ms: nowMs - 500, emitted_ms: nowMs,
+    message: `${vehicle_id} ${r.rule} ${raised ? 'raised' : 'cleared'}: ${value} vs ${r.threshold}`,
+  };
+}
 
 interface RouteDef {
   street_name: string;
@@ -630,6 +652,7 @@ export function startMock(emit: (ev: HmEvent) => void): { inject(): void; stop()
       roaddesk: initRoaddesk,
       health: null,
       accuracy: null,
+      alerts: [mockAlert(0, startMs - 40_000), mockAlert(2, startMs - 20_000)],
     },
   });
 
@@ -804,6 +827,8 @@ export function startMock(emit: (ev: HmEvent) => void): { inject(): void; stop()
   let lastTickMs = startMs;
   let lastSecBucket = Math.floor(startMs / 1000);
   let lastAccuracyAtMs = startMs;
+  let lastAlertAtMs = startMs;
+  let alertCount = 3;
   let injectCounter = 0;
 
   const timerId = setInterval(() => {
@@ -896,6 +921,12 @@ export function startMock(emit: (ev: HmEvent) => void): { inject(): void; stop()
     if (now - lastAccuracyAtMs >= 10_000) {
       lastAccuracyAtMs = now;
       emit({ type: 'accuracy_stats', data: computeAccuracy(now) });
+    }
+
+    if (now - lastAlertAtMs >= 12_000) {
+      lastAlertAtMs = now;
+      emit({ type: 'vehicle_alert', data: mockAlert(alertCount, now) });
+      alertCount += 1;
     }
   }, 200);
 

@@ -823,3 +823,64 @@ button:focus-visible,
 .hm-map-label--suspect { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 .hm-map-label--suspect i { background: var(--warn); }
 .hm-map-label--van { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+
+/* Vehicle health (fleet-health alerts) */
+.hm-alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.hm-alert {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--muted);
+  background: var(--bg);
+}
+
+.hm-alert--raised {
+  border-left-color: var(--warn);
+}
+
+.hm-alert--cleared {
+  border-left-color: var(--ok);
+}
+
+.hm-alert-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+
+.hm-alert-state {
+  font-weight: 600;
+}
+
+.hm-alert-state--raised {
+  color: var(--warn);
+}
+
+.hm-alert-state--cleared {
+  color: var(--ok);
+}
+
+.hm-alert-vehicle {
+  font-weight: 600;
+}
+
+.hm-alert-time {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.hm-alert-reading {
+  font-size: 0.75rem;
+  color: var(--muted);
+}

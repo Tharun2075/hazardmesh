@@ -56,7 +56,7 @@ function handle(ev: HmEvent): void {
       ev.data.vans.forEach((v) => vans.set(v.vehicle_id, v));
       ev.data.hazards.forEach((c) => hazards.set(hazardKey(c), c));
       ev.data.roaddesk.forEach((r) => roaddesk.set(r.cell_id, r));
-      ui.setHealth(ev.data.health); ui.setAccuracy(ev.data.accuracy);
+      ui.setHealth(ev.data.health); ui.setAccuracy(ev.data.accuracy); ui.setAlerts(ev.data.alerts ?? []);
       hazardsDirty = deskDirty = true; break;
     case 'van_position': vans.set(ev.data.vehicle_id, ev.data); recordLatency(ev.data.event_ts_ms); break;
     case 'hazard_cell': hazards.set(hazardKey(ev.data), ev.data); recordLatency(ev.data.event_ts_ms); hazardsDirty = true; break;
@@ -72,6 +72,7 @@ function handle(ev: HmEvent): void {
     case 'latency_sample': recordLatency(ev.data.event_ts_ms); break;
     case 'topic_health': ui.setHealth(ev.data); break;
     case 'accuracy_stats': ui.setAccuracy(ev.data); break;
+    case 'vehicle_alert': ui.addAlert(ev.data); break;
   }
   dirty = true;
 }

@@ -12,8 +12,12 @@ on the Mac: `tools/bundle_gateway.sh [out.tgz]` runs `npm ci && npm run build` i
 
 - `GET /events` (alias `/sse`): `retry: 3000`, then `snapshot` (vans, hazards, road desk, last health,
   last accuracy), then live `van_position`, `latency_sample` (1/s), `hazard_cell`, `hazard_removed`,
-  `roaddesk_row`, `advisory`, `topic_health` (1/s), `accuracy_stats` (10 s). `: ping` every 15 s.
-- `GET /health`: Kafka feed state, clients, counts, per-stage liveness.
+  `roaddesk_row`, `advisory`, `topic_health` (1/s), `accuracy_stats` (10 s), `vehicle_alert` (1.7.0). `: ping` every 15 s.
+  The snapshot also carries `alerts`, the last 20 fleet-health alerts, oldest first (1.7.0).
+- `GET /health`: Kafka feed state, clients, counts, per-stage liveness, and (1.7.0) `fleet_health`
+  `{alerts_last_10min, last_alert_ts}`.
+- Fleet-health alerts (1.7.0) come from `GATEWAY_ALERTS_TOPIC` (default `norm-telemetry`, the live sandbox topic
+  the fleet-health node writes to), read from the start like `hazard-state`; bad records count in `bad_records`.
 - `GET /roaddesk.csv` and `GET /roaddesk.geojson` (1.6.0): confirmed cells (potholes and harsh-braking hotspots)
   for a city works portal, as Open311 GeoReport v2 fields (`service_request_id`, `service_code`, `service_name`,
   `description`, `lat`, `long`, `address`, `requested_datetime`, `updated_datetime`, `status` open/closed) plus

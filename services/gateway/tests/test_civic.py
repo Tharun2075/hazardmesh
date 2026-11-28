@@ -127,7 +127,7 @@ def test_health_keys_pinned():
     with TestClient(app) as c:
         h = c.get("/health").json()
     assert set(h) == {"status", "service", "server_ts_ms", "kafka", "clients", "clients_dropped", "vans", "cells",
-                      "bad_records", "stages"}
+                      "bad_records", "stages", "fleet_health"}      # 1.7.0 adds fleet_health only
 
 
 def test_events_snapshot_keys_and_cells_pinned():
@@ -140,7 +140,8 @@ def test_events_snapshot_keys_and_cells_pinned():
     evs = parse_sse(body)
     assert evs[0][0] == "snapshot"
     snap = evs[0][1]
-    assert set(snap) == {"accuracy", "hazards", "health", "roaddesk", "schema_version", "server_ts_ms", "vans"}
+    assert set(snap) == {"accuracy", "hazards", "health", "roaddesk", "schema_version", "server_ts_ms", "vans",
+                         "alerts"}                                     # 1.7.0 adds alerts only
     assert set(snap["hazards"][0]) == {"schema_version", "cell_id", "state", "vans_confirming", "vans_required",
                                        "severity", "street_name", "lat", "lon", "first_seen_ms", "last_seen_ms",
                                        "expires_at_ms", "event_ts_ms", "gateway_ts_ms"}

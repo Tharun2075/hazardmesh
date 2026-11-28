@@ -27,6 +27,9 @@ ADVISORY_FIELDS = ("schema_version", "vehicle_id", "cell_id", "distance_m", "sev
                    "valid_until_ms", "type")
 ROADDESK_FIELDS = ("schema_version", "cell_id", "street_name", "severity", "state", "vans_confirming",
                    "first_seen_ms", "last_seen_ms")
+ALERT_FIELDS = ("schema_version", "alert_id", "vehicle_id", "rule", "state", "severity", "value", "threshold", "unit",
+                "where", "readings", "window", "since_ts_ms", "event_ts_ms", "emitted_ms", "message")
+ALERT_STATES = ("raised", "cleared")
 EARTH_M = 6_371_000.0
 
 
@@ -44,6 +47,11 @@ class Config:
     dlq_window_ms: int = 15 * 60_000     # rolling window of the fallback DLQ counter
     accuracy_match_m: float = 150.0      # ~ H3 res-10 ring 1, as in hazardmesh_engine.score
     accuracy_window_min: int = 15
+    # Fleet-health vehicle alerts (schemas/vehicle-alert.json). The live sandbox writes them to norm-telemetry
+    # (10-topic cap); the fleet-health code default is vehicle-alerts, so local runs set GATEWAY_ALERTS_TOPIC.
+    alerts_topic: str = "norm-telemetry"
+    max_alerts: int = 20                 # last N alerts kept for the snapshot
+    alerts_window_ms: int = 10 * 60_000  # /health fleet_health.alerts_last_10min
     # Stages the gateway looks for, and the evidence it uses (see stage_states()).
     stages: tuple = ("hazardmesh-sim", "hazardmesh-engine", "hazardmesh-advisor", GATEWAY_STAGE)
 
@@ -53,6 +61,7 @@ class Config:
         stages = tuple(s.strip() for s in e("GATEWAY_STAGES", ",".join(cls.stages)).split(",") if s.strip())
         return cls(prefix=e("TOPIC_PREFIX", "hazardmesh_"), max_vans=int(e("GATEWAY_MAX_VANS", 2000)),
                    max_cells=int(e("GATEWAY_MAX_CELLS", 5000)), stages=stages,
+                   alerts_topic=e("GATEWAY_ALERTS_TOPIC", "norm-telemetry"),
                    stage_fresh_ms=int(float(e("GATEWAY_STAGE_FRESH_S", 15)) * 1000))
 
     def t(self, name: str) -> str:
@@ -112,6 +121,8 @@ class State:
         self._rate_mark = (self.clock(), Counter())
         self.last_health: dict | None = None
         self.last_accuracy: dict | None = None
+        self.alerts: deque = deque(maxlen=self.cfg.max_alerts)   # newest last
+        self.alert_times: deque = deque(maxlen=10_000)           # emitted_ms of recent alerts (10-min count)
 
     def now_ms(self) -> int:
         return int(self.clock() * 1000)
@@ -140,6 +151,8 @@ class State:
                 return self._on_dlq(rec)
             if name == "truth":
                 return self._on_truth(rec)
+            if name == self.cfg.alerts_topic:
+                return self._on_alert(rec)
             return []
 
     def _on_position(self, rec: dict) -> list:
@@ -274,6 +287,28 @@ class State:
                 seeded.popitem(last=False)
         return []
 
+    def _on_alert(self, rec: dict) -> list:
+        ok = (isinstance(rec.get("vehicle_id"), str) and rec["vehicle_id"] and isinstance(rec.get("rule"), str)
+              and rec.get("state") in ALERT_STATES and _num(rec.get("value")) and _num(rec.get("threshold"))
+              and _int(rec.get("event_ts_ms")) and isinstance(rec.get("message"), str))
+        if not ok:
+            self.bad += 1
+            return []
+        alert = {k: rec.get(k) for k in ALERT_FIELDS if k in rec}
+        alert["schema_version"] = SCHEMA_VERSION
+        now = self.now_ms()
+        alert["gateway_ts_ms"] = now
+        # emitted_ms is the fleet-health wall clock, so a replay from the start of the topic is not "recent"
+        self.alert_times.append(rec["emitted_ms"] if _int(rec.get("emitted_ms")) else now)
+        self.alerts.append(alert)
+        return [("vehicle_alert", alert)]
+
+    def fleet_health(self) -> dict:
+        with self.lock:
+            lo = self.now_ms() - self.cfg.alerts_window_ms
+            return {"alerts_last_10min": sum(1 for t in self.alert_times if t >= lo),
+                    "last_alert_ts": max(self.alert_times) if self.alert_times else None}
+
     # ---- periodic ------------------------------------------------------------------------------
     def sweep(self) -> list[tuple[str, dict]]:
         """Bounded memory: drop vans not seen for a while and expired cells past the purge time."""
@@ -385,4 +420,5 @@ class State:
             return {"schema_version": SCHEMA_VERSION, "server_ts_ms": self.now_ms(),
                     "vans": list(self.vans.values()), "hazards": cells,
                     "roaddesk": [self._roaddesk_row(c) for c in cells if c["severity"] >= 2 and "type" not in c],
-                    "health": self.last_health, "accuracy": self.last_accuracy}
+                    "health": self.last_health, "accuracy": self.last_accuracy,
+                    "alerts": sorted(self.alerts, key=lambda a: a.get("emitted_ms") or a["gateway_ts_ms"])}

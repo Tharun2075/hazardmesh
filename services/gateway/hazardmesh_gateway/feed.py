@@ -43,11 +43,11 @@ class FakeFeed:
 
 
 class KafkaFeed:
-    """Compacted hazard-state and truth from the beginning (snapshot after a restart); live topics from now."""
+    """Compacted hazard-state, truth and vehicle alerts from the beginning (snapshot after a restart); live topics from now."""
 
     def __init__(self, cfg: Config):
         self.cfg = cfg
-        self.begin = [cfg.t("hazard-state"), cfg.t("truth")]
+        self.begin = [cfg.t("hazard-state"), cfg.t("truth"), cfg.t(cfg.alerts_topic)]   # alerts: rebuild the last N
         self.end = [cfg.t(n) for n in ("hazards-ui", "roaddesk-queue", "positions", "advisories", "health", "dlq")]
         self.status = FeedStatus()
         self.thread: threading.Thread | None = None
