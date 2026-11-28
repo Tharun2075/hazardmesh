@@ -185,3 +185,28 @@ def test_run_loop_with_fake_kafka():
     run(a, cfg, c, sink, health_s=0, max_idle_polls=2)
     assert c.closed
     assert [o[1] for o in sink.out] == ["VAN-07"]           # VAN-09 came after the tombstone
+
+
+def brake(state="confirmed", cell=CELL, **kw):
+    return {**hazard(state=state, cell=cell, severity=1, **kw), "type": "harsh_braking"}
+
+
+def test_harsh_braking_zone_gets_its_own_text_and_type():
+    out = []
+    a = Advisor(Config(), lambda t, k, v: out.append((t, k, v)), clock=lambda: (T0 + 2000) / 1000)
+    a.on_hazard(brake())
+    value = a.on_position(pos())
+    assert value["message"] == "Harsh braking zone ahead 300 m, slow down" and value["type"] == "harsh_braking"
+    assert value["cell_id"] == CELL and not list(schema("advisory").iter_errors(value)), value
+
+
+def test_pothole_and_braking_on_one_cell_stay_apart(adv):
+    a, out = adv
+    a.on_hazard(brake())
+    assert set(a.cells) == {CELL, "hb:" + CELL}
+    assert "type" not in a.on_position(pos())                  # nearest-first tie: the pothole
+    a.on_hazard(None, key="hb:" + CELL)                         # braking tombstone leaves the pothole
+    assert set(a.cells) == {CELL}
+    a.on_hazard(brake())
+    a.on_hazard(brake(state="expired"))
+    assert set(a.cells) == {CELL}

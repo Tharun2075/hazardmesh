@@ -75,7 +75,12 @@ def round50(d: float) -> int:
     return max(50, int(round(d / 50.0)) * 50)
 
 
-def message(distance: int) -> str:
+BRAKE = "harsh_braking"
+
+
+def message(distance: int, kind: str | None = None) -> str:
+    if kind == BRAKE:
+        return f"Harsh braking zone ahead {distance} m, slow down"
     return f"Hazard ahead {distance} m, slow down"
 
 
@@ -118,14 +123,16 @@ class Advisor:
             self.counts["bad"] += 1
             return
         self.counts["hazards"] += 1
+        brake = rec.get("type") == BRAKE
+        key = "hb:" + cid if brake else cid   # same key as the engine's hazard-state record (tombstones match)
         if rec.get("state") != "confirmed":
-            self.cells.pop(cid, None)
+            self.cells.pop(key, None)
             return
         sev = rec.get("severity")
-        self.cells[cid] = {"lat": float(rec["lat"]), "lon": float(rec["lon"]),
+        self.cells[key] = {"lat": float(rec["lat"]), "lon": float(rec["lon"]), "cell_id": cid, "brake": brake,
                            "severity": int(sev) if _num(sev) and 1 <= sev <= 3 else 1,
                            "expires_at_ms": int(rec["expires_at_ms"]) if _num(rec.get("expires_at_ms")) else None}
-        self.cells.move_to_end(cid)
+        self.cells.move_to_end(key)
         while len(self.cells) > self.cfg.max_cells:
             self.cells.popitem(last=False)
 
@@ -161,9 +168,11 @@ class Advisor:
             return None
         cid, d, c = best
         dist = round50(d)
-        adv = {"schema_version": SCHEMA_VERSION, "vehicle_id": vid, "cell_id": cid, "distance_m": dist,
-               "severity": c["severity"], "message": message(dist), "event_ts_ms": ts,
+        adv = {"schema_version": SCHEMA_VERSION, "vehicle_id": vid, "cell_id": c["cell_id"], "distance_m": dist,
+               "severity": c["severity"], "message": message(dist, BRAKE if c["brake"] else None), "event_ts_ms": ts,
                "valid_until_ms": ts + int(self.cfg.valid_s * 1000)}
+        if c["brake"]:
+            adv["type"] = BRAKE
         self.pairs[(vid, cid)] = ts + int(self.cfg.repeat_s * 1000)
         self.pairs.move_to_end((vid, cid))
         while len(self.pairs) > self.cfg.max_pairs:
