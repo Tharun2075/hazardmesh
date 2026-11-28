@@ -37,7 +37,7 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 
 ![Architecture: simulator, Kafka topics, engine, advisor, gateway and archiver on Condense, then the browser and MongoDB Atlas](docs/architecture.svg)
 
-Five custom apps and one Library node run in our Condense workspace pipeline. The apps talk to each
+Six custom apps and one Library node run in our Condense workspace pipeline. The apps talk to each
 other only through Kafka topics with the team prefix `hazardmesh_`:
 
 | Condense node | Type | Reads | Writes |
@@ -47,7 +47,8 @@ other only through Kafka topics with the team prefix `hazardmesh_`:
 | `hazardmesh-advisor` | Transform | `hazard-state`, `hazards-ui`, `positions` | `advisories`, `health` |
 | `hazardmesh-gateway` | Output Connector, Expose HTTPs Server | `positions`, `hazard-state`, `hazards-ui`, `roaddesk-queue`, `advisories`, `health`, `dlq`, `truth` | one Server-Sent Events stream, the dashboard, `/health` |
 | `hazardmesh-archiver` | Output Connector | `roaddesk-queue`, `hazard-state` | MongoDB Atlas (free M0): collections `roaddesk` and `hazard_state`, one document per cell |
-| `hazardmesh-bg-sim` | Library: Data Simulator | (none) | `bg-telemetry` (1 message per 2 s; background load, nothing reads it) |
+| `hazardmesh-fleet-health` | Transform | `bg-telemetry` | `norm-telemetry` (vehicle alerts), `dlq` |
+| `hazardmesh-bg-sim` | Library: Data Simulator | (none) | `bg-telemetry` (1 message per 2 s; read by fleet-health for maintenance alerts) |
 
 The archiver makes the road-desk queue durable: a conditional upsert per cell (only a same or newer
 `event_ts_ms` replaces a document), a tombstone on `hazard-state` deletes the document, and Kafka
@@ -214,22 +215,24 @@ For a plain local Kafka without SASL set `KAFKA_SECURITY_PROTOCOL=PLAINTEXT`.
 
 ### C. On Condense
 The full click path is in [docs/CONDENSE.md](docs/CONDENSE.md). In short, for each of sim, engine,
-advisor, gateway and archiver:
+advisor, gateway, archiver and fleet-health:
 1. Create topics once with `tools/kafka-check.sh create` (all names start with `hazardmesh_`).
 2. Applications > Create Application (Python). Upload the service folder as a tarball (for the gateway,
    the output of `tools/bundle_gateway.sh`), unpack it with the Dockerfile at the workspace root, and
    make the files readable (`chmod -R a+rX .`).
 3. Add the environment variables above (the password as type Password, no default). For the gateway,
    turn on Expose HTTPs Server first.
-4. Publish Application (sim as Input Connector, engine and advisor as Transform, gateway and archiver
+4. Publish Application (sim as Input Connector, engine, advisor and fleet-health as Transform, gateway and archiver
    as Output Connector). Condense builds the image from the Dockerfile.
 5. Deploy with the env values; the node appears on the Pipelines canvas and starts Running.
 6. The gateway's public URL is on its Connector Details > Environment Variables > Ingress Path.
    Open it with a trailing slash.
 7. The archiver also needs a MongoDB Atlas free M0 cluster (outside Condense) and the four `MONGO_*`
    variables, the password as type Password.
-8. Optional background load: add the Library Data Simulator (telematics, interval 2000 ms) as a node
+8. Background feed for fleet-health: add the Library Data Simulator (telematics, interval 2000 ms) as a node
    writing to `bg-telemetry`.
+9. Deploy `hazardmesh-fleet-health` (Transform) reading `bg-telemetry` and writing its alerts to
+   `norm-telemetry` (`FLEET_ALERTS_TOPIC=norm-telemetry`).
 
 Demo inject (optional, off by default): with `GATEWAY_DEMO_INJECT=1` and a `DEMO_TOKEN` on the gateway,
 `GATEWAY_URL=https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/ DEMO_TOKEN=<token> python3 tools/demo_inject.py` makes three synthetic demo
@@ -239,7 +242,7 @@ calls this route and holds no token.
 ## Tests
 No network is needed; Kafka is faked. Run from the repo root inside the venv from path A; the loop
 installs each service's requirements plus `requirements-test.txt` (pytest) before testing it. Expected:
-sim 15, engine 47, advisor 13, gateway 32, archiver 18, fleet-health 31 passed (156 in total).
+sim 15, engine 47, advisor 13, gateway 41, archiver 18, fleet-health 35 passed (169 in total).
 ```
 for s in sim engine advisor gateway archiver fleet-health; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
 python tools/validate_schemas.py samples/good/*.json samples/bad/*.json    # good valid, every bad rejected
@@ -256,7 +259,7 @@ Recorded results: [docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](d
   an in-van screen would show; there is no real van and no driver app.
 - **Real**: the streaming pipeline. Every stage runs as a deployed app on Condense, on the event's Kafka
   cluster, and the dashboard reads the live stream. The archive is a real MongoDB Atlas cluster. The
-  Library Data Simulator's `bg-telemetry` records are synthetic background load.
+  Library Data Simulator's `bg-telemetry` records are synthetic and feed the fleet-health alerts.
 - No personal data: records carry a vehicle ID only, never a driver ID or name (data minimisation in the
   spirit of the DPDP Act 2023).
 

@@ -6,7 +6,7 @@ Totals for E1-E17: 17 PASS, 0 FAIL, 0 PENDING.
 
 | id | command (short) | observed | result |
 |---|---|---|---|
-| E1 | `cd services/engine && pytest -q` | 47 passed (39 at the first run; 2 added by the precision fix 708a7e3, 6 by the harsh-braking commits; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. After the harsh-braking commits (2026-11-28): engine 47, sim 15, advisor 13, gateway 32, archiver 18 passed. | PASS |
+| E1 | `cd services/engine && pytest -q` | 47 passed (39 at the first run; 2 added by the precision fix 708a7e3, 6 by the harsh-braking commits; includes 2 vans no hazard, 3rd van confirms, same van x3 stays 1/3, duplicate event_id ignored, 30 s lateness window, late goes to dlq). Regression after 708a7e3 (2026-11-27): sim 12, advisor 11, gateway 29, archiver 17 passed. After the harsh-braking commits (2026-11-28): engine 47, sim 15, advisor 13, gateway 32, archiver 18 passed (now gateway 41, fleet-health 35). | PASS |
 | E2 | `python tools/validate_schemas.py samples/good/*.json samples/bad/*.json` | every good sample valid, every bad sample rejected with its reason, "0 unexpected result(s)" | PASS |
 | E3 | `tools/kafka-check.sh topics` | 13 of 13 visible topics start with `hazardmesh_`; consumer groups `hazardmesh_engine`, `hazardmesh_s5check_engine`; no stray names. Tool fixed first, see note 1. | PASS |
 | E4 | `python tools/e2e.py --scenario pothole --trials 10 --ui <uuid>` run 3 times in a row | 10/10 trials each run. Event to Road desk row in the real UI DOM, p95 1074 / 357 / 1052 ms (max the same); to van toast p95 1079 / 947 / 1038 ms. Gate p95 <= 5000, max <= 10000. Gateway stages 4/4 running. Proof: `proof/e2e-20261127T202738Z.json`, `...T202835Z.json`, `...T202932Z.json` and the PNG beside each (map hexes, toast and "4/4 stages running" visible). | PASS |
@@ -31,7 +31,7 @@ Fix lines:
 - E14: first run FAIL, fixed in e69e72b, re-run PASS (see row above).
 
 Other findings (not in E1-E16):
-- Sim unit test (12 vs 13 topics): fixed in 85f6953 and b35d5e2, the sim tests now expect the 13 prefixed topics. Re-run at freeze: sim 12 passed.
+- Sim unit test (12 vs 13 topics): fixed in 85f6953 and b35d5e2, the sim tests now expect the 13 prefixed topics. Re-run at freeze: sim 12 passed (now 15).
 - `tools/guard-scan.sh` secrets mode flags on the archiver test fixtures: fixed before the archiver was committed. Re-run at freeze: `guard-scan secrets: clean (151 files)`.
 - Section 9: A1 PASS (E4 three runs in a row), A3 PASS (event to Road desk row p95 about 1 s against the 5 s gate; public stream event to browser p95 184 ms over 61 samples, 2026-11-27), A4 PASS (E5, E6 and E7 pass), A5 PASS (E15 fixed), A2 PASS (Condense canvas screenshot `docs/shots/condense-canvas-6-running.png`), A6 and A7 pending (video, repo public and organiser access at submit; the clean-clone README run is E14, PASS).
 
@@ -70,9 +70,9 @@ Test plan: `research/BRAKE-TESTS.md` (outside the repo). Unit tests, no network:
 | sim | 12 | 15 passed |
 | engine | 41 | 47 passed |
 | advisor | 11 | 13 passed |
-| gateway | 29 | 32 passed |
+| gateway | 29 | 32 passed (now 41) |
 | archiver | 17 | 18 passed |
-| fleet-health | 0 | 31 passed |
+| fleet-health | 0 | 31 passed (now 35) |
 
 Web: `npm run build` passes; `brand-check` passes (new colour is the existing `--chart-4` token).
 

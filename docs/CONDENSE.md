@@ -14,7 +14,7 @@ Condense feature we used and how. All data is synthetic.
 5. Event Kafka dashboard (cluster Hackathon): Topics with the `hazardmesh_` prefix, and Consumer groups
    with lag near 0 (section 7a).
 
-## 1. Custom applications (6 nodes) and one Library node
+## 1. Custom applications (6 apps) and one Library node (7 nodes)
 Our workspace Library offered five prebuilt connectors (Scania, Data Simulator, NATS to MongoDB,
 NATS to Apache Kafka, Apache Kafka to NATS) and no prebuilt transform utilities (no Split, Merge,
 Data Utility, Window or SQL stage). So each stage is a custom Python application, built and published
@@ -47,7 +47,7 @@ How an app gets onto Condense (same for all six):
    The pod restarts in under a minute and the gateway's public path stays the same.
 
 ## 2. Pipeline canvas
-The workspace canvas shows seven nodes, each Running. Five are the hazard apps, wired sim -> engine -> advisor
+The workspace canvas shows seven nodes, each Running. Five of the six custom apps are the hazard apps, wired sim -> engine -> advisor
 -> gateway, with the archiver as a second output branch off the engine and the compacted state topic.
 The Library bg-sim node (section 2b) feeds the seventh, `hazardmesh-fleet-health` (section 2c), on an
 edge labelled with its topic. Each edge is
@@ -64,9 +64,9 @@ Deployments (the seven live nodes, as shown on the canvas):
 | hazardmesh-gateway | Output Connector, Expose HTTPs | 1.6.0 | 5441b8e (road-desk export 726ed0b, wheels bundled) |
 | hazardmesh-archiver | Output Connector | 1.1.0 | d054947 |
 | hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
-| hazardmesh-fleet-health | Transform | 1.0.0 | 58097d9 |
+| hazardmesh-fleet-health | Transform | 1.0.1 | 37d5346 (cleared-alert text, wheels bundled) |
 
-Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap. Fleet-health 1.0.0 was added on 2026-11-28 as a new seventh deployment; the six nodes above were not changed.
+Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap. Fleet-health 1.0.0 was added on 2026-11-28 as a new seventh deployment; the other six nodes were not changed by that. The gateway later moved to 1.6.0 (road-desk export), and fleet-health to 1.0.1 (clearer cleared-alert text), each in place on the same deployment.
 
 
 ![Condense canvas, 7 nodes running](shots/condense-canvas-7-running.png)
@@ -92,17 +92,16 @@ Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same pub
   state change would become a new document. The custom archiver does the upsert, the delete and the replay
   safety.
 
-## 2b. Library node: Data Simulator (background load)
+## 2b. Library node: Data Simulator (feeds fleet-health)
 `hazardmesh-bg-sim` is the Library Data Simulator (telematics), set to one message every 2000 ms
 (about 0.5 msg/s). It writes to `bg-telemetry` (3 partitions; full name `hazardmesh_bg-telemetry`).
 Records have `vehicleId`, `timestamp` (seconds), `location`, `speed`, `rpm`, `fuelLevel`, `engineTemp`,
-`tirePressure` and `ignition`. There is no accelerometer data, so nothing in our pipeline reads it:
-it is not used for hazard detection. Our own
+`tirePressure` and `ignition`. There is no accelerometer data, so it is not used for hazard detection. Our own
 simulator (`hazardmesh-sim`) stays the source for all hazard detection. The fleet-health node
 (section 2c) reads it for maintenance alerts.
 
 ## 2c. Fleet-health node: maintenance alerts from the Library simulator
-`hazardmesh-fleet-health` (Transform, 1.0.0) reads `bg-telemetry` and raises per-vehicle maintenance
+`hazardmesh-fleet-health` (Transform, 1.0.1) reads `bg-telemetry` and raises per-vehicle maintenance
 alerts. The vehicle data is synthetic: it comes from the Condense Data Simulator. Four rules:
 
 | rule | raises when | basis |
@@ -118,7 +117,7 @@ follows `schemas/vehicle-alert.json` (rule, state raised or cleared, severity, v
 since and event time, a plain message). Bad records go to the existing `dlq` with a reason. All
 thresholds and N/M are environment variables (`FLEET_*`, see the service README).
 
-The sandbox caps a team at 10 visible topics, so the alerts reuse the spare norm-telemetry topic; schema schemas/vehicle-alert.json.
+The Condense dashboard says: "User-role accounts can access up to 10 topics per cluster; our ACLs already expose 13, so a new topic is refused". So the alerts reuse the spare norm-telemetry topic; schema schemas/vehicle-alert.json.
 The deployment sets `FLEET_ALERTS_TOPIC=norm-telemetry`; the code default is `vehicle-alerts`.
 
 ## 3. Kafka topics and the ACL prefix
@@ -193,15 +192,18 @@ committed offsets and high watermarks twice, 60 s apart). Two runs, about 3 minu
 - Lag stays under one second of input and does not grow (25 messages at 30 msg/s is the engine's
   auto-commit interval).
 - Other topics in the same windows: positions 30.0 msg/s, health 1.2, bg-telemetry 0.5, the rest 0.0-0.1.
-- The advisor and the gateway assign their partitions themselves and commit no offsets, so the broker
-  holds no group lag for them; their freshness shows in `/health` and on the dashboard health panel.
+- The advisor, the gateway and fleet-health assign their partitions themselves and commit no offsets
+  (fleet-health: manual assign, `enable.auto.commit` off), so the broker holds no group for them and
+  `lag` lists none. Advisor and gateway freshness shows in `/health` and on the dashboard health panel;
+  fleet-health progress is read from its own log (`counts ...` line) and from the alert count on
+  `norm-telemetry` (`tools/kafka-check.sh count norm-telemetry <since_ms>`).
 - `hazardmesh_s5check_engine` is an idle leftover group from an earlier read-only check (0 members);
   its growing lag is expected and nothing depends on it.
 
 ![Kafka dashboard, consumer groups for the hazardmesh_ prefix](shots/kafka-lag.png)
 
 ## 8. Within the event's limits
-- 6 deployed nodes (5 custom apps and 1 Library node) out of the 10 allowed per workspace.
+- 7 deployed nodes (6 custom apps and 1 Library node) out of the 10 allowed per workspace.
 - One replica each; small CPU and RAM requests.
 - No load tests; 30 vans at 1 Hz.
 - No personal or confidential data on the shared cluster: vehicle IDs only, all synthetic.

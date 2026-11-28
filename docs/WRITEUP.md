@@ -47,17 +47,17 @@ Architecture: [architecture.svg](architecture.svg). Run and reproduce: [../READM
 
 ## 1. Effective use of Condense (30)
 Details: [CONDENSE.md](CONDENSE.md).
-- **Every stage runs on Condense**: five custom Python applications built in the Condense IDE, published
+- **Every stage runs on Condense**: six custom Python applications built in the Condense IDE, published
   through Condense's Docker build, and deployed as pipeline nodes: sim (Input Connector), engine and
-  advisor (Transform), gateway and archiver (Output Connectors). The sixth node is the Library Data
-  Simulator. Only the browser and the MongoDB Atlas database are outside Condense.
+  advisor and fleet-health (Transform), gateway and archiver (Output Connectors). The seventh node is the
+  Library Data Simulator. Only the browser and the MongoDB Atlas database are outside Condense.
 - **Archiver to MongoDB Atlas**: the archiver reads `roaddesk-queue` and `hazard-state` and keeps one
   document per cell in a free Atlas M0 cluster. A conditional upsert replaces a document only when the
   record is the same age or newer, a tombstone deletes it, and offsets are committed after the write,
   so a replay is a no-op. We picked Atlas for the free tier and the per-cell shape; the Library
   NATS to MongoDB connector needs an external NATS server and only appends, so we skipped it.
-- **Library Data Simulator** (`bg-telemetry`, one message per 2 s): background load beside our own
-  traffic; nothing reads it.
+- **Library Data Simulator** (`bg-telemetry`, one message per 2 s): read by fleet-health, which raises
+  per-vehicle maintenance alerts (tyres, engine heat, fuel) onto `norm-telemetry`.
 - **Kafka on the managed cluster**: topics and consumer groups all carry our ACL prefix `hazardmesh_`;
   every topic has a JSON Schema and is declared in `pipeline/topics.yaml`. `pipeline/topics.yaml` declares 13
   topics; the S1 check found the 11 that existed then all carrying the prefix, with no unprefixed topics
@@ -134,8 +134,8 @@ Details: [CONDENSE.md](CONDENSE.md).
 - **Join**: positions x confirmed cells with a heading cone and distance; one advisory per van and cell.
   In the S4 live run, six fixes of one test van towards a confirmed cell produced exactly 1 advisory
   (source: [S4-CHECK.md](S4-CHECK.md)).
-- **Tests** (all offline, Kafka faked): sim 15, engine 47, advisor 13, gateway 32 and archiver 18
-  passed (run at this commit); schemas: 6 good records valid and
+- **Tests** (all offline, Kafka faked): sim 15, engine 47, advisor 13, gateway 41, archiver 18 and
+  fleet-health 35 passed (run at this commit); schemas: 6 good records valid and
   10 bad records rejected ([S1-CHECK.md](S1-CHECK.md)).
 - **Live runs on the Condense Kafka sandbox**: with injected bad, late and duplicate records, the engine
   sent 19 records to the DLQ (late 9, bad_type 4, missing_field 2, out_of_box 2, bad_json 2) and dropped
