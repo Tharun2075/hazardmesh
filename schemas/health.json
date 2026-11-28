@@ -29,6 +29,7 @@
     "in_count": {"type": "integer", "minimum": 0},
     "cells_suspect": {"type": "integer", "minimum": 0},
     "cells_confirmed": {"type": "integer", "minimum": 0},
+    "brake_cells_confirmed": {"type": "integer", "minimum": 0, "description": "confirmed harsh-braking hotspots (absent before the braking release)"},
     "cells_expired": {"type": "integer", "minimum": 0},
     "watermark_ms": {"type": ["integer", "null"], "description": "newest event time minus allowed lateness"}
   },

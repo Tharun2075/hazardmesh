@@ -44,6 +44,14 @@
       "type": "integer",
       "minimum": 0,
       "description": "Unix epoch milliseconds, UTC"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "pothole",
+        "harsh_braking"
+      ],
+      "description": "hazard type; absent means pothole"
     }
   },
   "required": [

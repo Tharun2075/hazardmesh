@@ -13,6 +13,7 @@ import os
 import random
 import signal
 import time
+from collections import Counter
 from dataclasses import dataclass
 
 import h3
@@ -25,6 +26,19 @@ H3_RES = 10
 HIT_RADIUS_M = 10.0
 SEVERITY_BASE_G = {1: 1.1, 2: 1.8, 3: 2.7}
 SEEDED_POTHOLES = 3
+SEEDED_HOTSPOTS = 3
+HOTSPOT_RADIUS_M = 15.0
+BRAKE_SEED_SALT = 0xB4A6E   # braking uses its own random streams, so the pothole stream is untouched
+
+
+@dataclass
+class Hotspot:
+    hazard_id: str
+    node_id: int
+    lat: float
+    lon: float
+    street_name: str
+    cell_id: str
 
 
 @dataclass
@@ -132,6 +146,33 @@ def pick_potholes(g: RoadGraph, rng: random.Random, n: int) -> list[Pothole]:
     return out
 
 
+def pick_hotspots(g: RoadGraph, rng: random.Random, n: int, avoid: list[Pothole], via_p: float,
+                  samples: int = 300) -> list[Hotspot]:
+    """Seeded harsh-braking hotspots at busy junctions (3+ exits), 800 m from potholes and from each other.
+    Busy = most visited on sample routes drawn like the vans' own routes, so the vans' paths (and the pothole
+    numbers) stay exactly as before: no detour, only a separate random stream."""
+    visits: Counter = Counter()
+    for _ in range(samples):
+        legs = [g.random_node(rng)]
+        if avoid and rng.random() < via_p:
+            legs.append(rng.choice(avoid).node_id)
+        legs.append(g.random_node(rng))
+        for a, b in zip(legs, legs[1:]):
+            visits.update(g.shortest_path(a, b))
+    out: list[Hotspot] = []
+    for nid, _ in visits.most_common():
+        if len(out) >= n:
+            break
+        node = g.nodes[nid]
+        if len(node.out) < 3:
+            continue
+        if any(haversine_m(node.lat, node.lon, p.lat, p.lon) < 800 for p in [*avoid, *out]):
+            continue
+        out.append(Hotspot(f"HB-{len(out) + 1}", nid, node.lat, node.lon, g.street_at(nid) or "",
+                           h3.latlng_to_cell(node.lat, node.lon, H3_RES)))
+    return out
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     e = os.environ.get
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -145,6 +186,12 @@ def parse_args(argv=None) -> argparse.Namespace:
                     help="chance per fix of a random non-pothole shock (speed bump, kerb)")
     ap.add_argument("--detect", type=float, default=float(e("SIM_DETECT", 0.9)),
                     help="chance a pothole pass produces a shock spike")
+    ap.add_argument("--hotspots", type=int, default=int(e("SIM_HOTSPOTS", SEEDED_HOTSPOTS)),
+                    help="seeded harsh-braking junctions; 0 = no braking events at all")
+    ap.add_argument("--harsh-p", type=float, default=float(e("SIM_HARSH_P", 0.7)),
+                    help="chance a hotspot pass produces a harsh brake")
+    ap.add_argument("--false-brake", type=float, default=float(e("SIM_FALSE_BRAKE", 0.0005)),
+                    help="chance per fix of a random harsh brake away from hotspots (noise)")
     ap.add_argument("--inject-late", type=float, default=float(e("SIM_INJECT_LATE", 0)),
                     help="share of fixes re-sent with event time moved back --late-by-s")
     ap.add_argument("--late-by-s", type=float, default=float(e("SIM_LATE_BY_S", 1200)))
@@ -183,10 +230,13 @@ class Simulator:
         self.rng = random.Random(a.seed)
         self.g = RoadGraph()
         self.potholes = pick_potholes(self.g, self.rng, SEEDED_POTHOLES)
+        self.brng = random.Random(a.seed ^ BRAKE_SEED_SALT)
+        self.hotspots = pick_hotspots(self.g, self.brng, a.hotspots, self.potholes, a.via_pothole)
         self.vans = [Van(f"VAN-{i + 1:02d}", self.g, self.rng, self.potholes, a.via_pothole) for i in range(a.vans)]
         self.t_raw, self.t_truth = a.prefix + "raw-telemetry", a.prefix + "truth"
         self.seq = 0
-        self.stats = {"fixes": 0, "hits": 0, "false_shocks": 0, "late": 0, "dup": 0, "bad": 0}
+        self.stats = {"fixes": 0, "hits": 0, "false_shocks": 0, "late": 0, "dup": 0, "bad": 0,
+                      "brake_hits": 0, "false_brakes": 0}
         self.last_hit: dict[tuple[str, str], int] = {}
 
     def truth(self, kind: str, hid: str, lat: float, lon: float, ts: int, *, severity=None, street="",
@@ -202,6 +252,8 @@ class Simulator:
         for p in self.potholes:
             self.truth("hazard_seeded", p.hazard_id, p.lat, p.lon, ts, severity=p.severity,
                        street=p.street_name, cell=p.cell_id)
+        for h in self.hotspots:
+            self.truth("brake_seeded", h.hazard_id, h.lat, h.lon, ts, street=h.street_name, cell=h.cell_id)
 
     def tick(self, ts: int, dt: float) -> None:
         r, a = self.rng, self.a
@@ -232,12 +284,13 @@ class Simulator:
                 self.stats["false_shocks"] += 1
                 self.truth("false_shock", f"FS-{self.stats['false_shocks']}", cur[0], cur[1], ts,
                            vid=van.vid, event_id=eid)
+            decel = self.braking(van, prev, cur, ts, eid)
             lat = cur[0] + r.gauss(0, 3) / 110_540           # ~3 m GPS noise
             lon = cur[1] + r.gauss(0, 3) / (111_320 * math.cos(math.radians(cur[0])))
             fix = {"schema_version": 1, "event_id": eid, "vehicle_id": van.vid, "event_ts_ms": ts,
                    "lat": round(lat, 6), "lon": round(lon, 6), "speed_kmh": round(van.speed, 1),
                    "heading_deg": round(van.heading, 1) % 360.0, "brake": van.brake,
-                   "z_shock_g": round(min(shock, 16.0), 3)}
+                   "z_shock_g": round(min(shock, 16.0), 3), "decel_g": round(min(decel, 2.0), 3)}
             self.sink.send(self.t_raw, van.vid, fix)
             self.stats["fixes"] += 1
             if a.inject_dup and r.random() < a.inject_dup:
@@ -251,6 +304,32 @@ class Simulator:
                 self.sink.send(self.t_raw, van.vid, self.bad_record(fix))
                 self.stats["bad"] += 1
         self.sink.poll()
+
+    def braking(self, van: Van, prev, cur, ts: int, eid: str) -> float:
+        """Longitudinal deceleration (g) for this fix, from the braking stream only."""
+        b, a = self.brng, self.a
+        decel = abs(b.gauss(0.05, 0.03)) + (0.12 if van.brake else 0.0)
+        if not self.hotspots or van.speed <= 3:
+            return decel
+        for h in self.hotspots:
+            if seg_point_dist_m(prev, cur, (h.lat, h.lon)) <= HOTSPOT_RADIUS_M:
+                key = (van.vid, h.hazard_id)
+                if ts - self.last_hit.get(key, -10**12) > 60_000:   # one brake per pass
+                    self.last_hit[key] = ts
+                    if b.random() < a.harsh_p:
+                        van.brake = True
+                        self.stats["brake_hits"] += 1
+                        self.truth("brake_hit", h.hazard_id, h.lat, h.lon, ts, street=h.street_name,
+                                   vid=van.vid, event_id=eid, cell=h.cell_id)
+                        return b.uniform(0.45, 0.8)
+                return decel
+        if b.random() < a.false_brake:
+            self.stats["false_brakes"] += 1
+            self.truth("false_brake", f"FB-{self.stats['false_brakes']}", cur[0], cur[1], ts,
+                       vid=van.vid, event_id=eid)
+            van.brake = True
+            return b.uniform(0.4, 0.7)
+        return decel
 
     def bad_record(self, fix: dict):
         kind = self.rng.choice(["missing_field", "out_of_box", "bad_speed", "bad_type", "bad_json"])

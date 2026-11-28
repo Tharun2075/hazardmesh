@@ -27,9 +27,10 @@ from .streets import Box, StreetIndex, _dist_m, load_box, load_raw_schema
 SCHEMA_VERSION = 1
 H3_RES = 10
 STAGE = "hazardmesh-engine"
+BRAKE = "harsh_braking"
 # DLQ reason priority when a record breaks several rules
 REASON_ORDER = ["bad_json", "missing_field", "bad_type", "bad_speed", "out_of_box", "future_ts", "late"]
-NUMBER_FIELDS = ("event_ts_ms", "lat", "lon", "speed_kmh", "heading_deg", "z_shock_g")
+NUMBER_FIELDS = ("event_ts_ms", "lat", "lon", "speed_kmh", "heading_deg", "z_shock_g", "decel_g")
 # sim profile (services/sim): spike = SEVERITY_BASE_G[sev] * (0.6 + min(speed, 50) / 50) * noise
 SEVERITY_EDGES_G = (1.45, 2.25)   # midpoints between base 1.1 / 1.8 / 2.7 g
 
@@ -49,6 +50,11 @@ class Config:
     dedupe_size: int = 200_000
     snap_neighbours: bool = True   # a hit near an active cell's first hit counts for that cell (cell edges)
     snap_m: float = 30.0
+    # harsh braking (sim: normal |N(0.05, 0.03)| g, hotspot brakes 0.45-0.8 g; 3600 s replays, seeds 42/7:
+    # every hotspot reaches 3+ distinct vans in 15 min, noise cells never more than 2 even in 30 min)
+    brake_g: float = 0.40
+    brake_vans_required: int = 3
+    brake_window_ms: int = 15 * 60_000
     health_topic: str = "health"   # "" disables the health record
     health_window_s: int = 15 * 60  # rolling window for the DLQ / dedupe counters in the health record
     catchup_lateness_ms: int = 10 * 60_000   # allowed lateness while a consumer drains an old backlog
@@ -70,6 +76,9 @@ class Config:
             dedupe_size=int(e("ENGINE_DEDUPE_SIZE", 200_000)),
             snap_neighbours=e("ENGINE_SNAP_NEIGHBOURS", "1") == "1",
             snap_m=float(e("ENGINE_SNAP_M", 30.0)),
+            brake_g=float(e("ENGINE_BRAKE_G", 0.40)),
+            brake_vans_required=int(e("ENGINE_BRAKE_VANS_REQUIRED", 3)),
+            brake_window_ms=int(float(e("ENGINE_BRAKE_WINDOW_S", 900)) * 1000),
             health_topic=e("ENGINE_HEALTH_TOPIC", "health"),
             health_window_s=int(float(e("ENGINE_HEALTH_WINDOW_S", 900))),
             catchup_lateness_ms=int(float(e("ENGINE_CATCHUP_LATENESS_S", 600)) * 1000),
@@ -125,6 +134,7 @@ class Cell:
 
     restored_until: int = -1                         # hits at or before this were in the restored state
     alive_ts: int = 0                                # TTL counts from here: last hit, or last corroborated hit once confirmed
+    kind: str = "pothole"                            # "pothole" or "harsh_braking"
 
     def vans(self) -> int:
         return len({v for _, v, _ in self.hits})
@@ -169,6 +179,7 @@ class Engine:
         self.fields = list(schema["properties"])
         self.seen: LRUCache = LRUCache(maxsize=cfg.dedupe_size)
         self.cells: dict[str, Cell] = {}
+        self.brakes: dict[str, Cell] = {}               # harsh-braking cells, separate from the pothole cells
         self.max_ts: int | None = None
         self._last_sweep = 0
         self.counts = Counter()      # in, dlq, dedupe, late, shocks, positions, hazards
@@ -288,17 +299,28 @@ class Engine:
             self.counts["shocks"] += 1
             self.hit(cell, ts, rec["vehicle_id"], severity_estimate(rec["z_shock_g"], rec["speed_kmh"]),
                      rec["lat"], rec["lon"])
+        decel = rec.get("decel_g")
+        if decel is not None and decel >= self.cfg.brake_g and rec["speed_kmh"] >= self.cfg.min_speed_kmh:
+            self.counts["brakes"] += 1
+            self.hit(cell, ts, rec["vehicle_id"], 0.0, rec["lat"], rec["lon"], kind=BRAKE)
         if self.max_ts - self._last_sweep >= 1000:
             self.sweep()
 
-    def _target_cell(self, cell: str, lat: float | None, lon: float | None) -> str:
+    def _store(self, kind: str) -> dict:
+        return self.brakes if kind == BRAKE else self.cells
+
+    def _key(self, c: Cell) -> str:
+        """Kafka key: potholes keep the bare cell id; braking cells get "hb:" so both can share a cell."""
+        return "hb:" + c.cell_id if c.kind == BRAKE else c.cell_id
+
+    def _target_cell(self, cell: str, lat: float | None, lon: float | None, kind: str = "pothole") -> str:
         """A hit within snap_m of an active cell's first hit counts for that cell, even across a cell edge
         (the fix that carries the spike is up to one second of driving past the pothole, plus GPS noise)."""
         if not self.cfg.snap_neighbours or lat is None or lon is None:
             return cell
         best, best_d = cell, self.cfg.snap_m
         for cid in h3.grid_disk(cell, 1):
-            c = self.cells.get(cid)
+            c = self._store(kind).get(cid)
             if c is not None and not c.expired:
                 d = _dist_m(lat, lon, c.anchor[0], c.anchor[1])
                 if d <= best_d:
@@ -306,9 +328,12 @@ class Engine:
         return best
 
     def hit(self, cell_id: str, ts: int, vid: str, sev_est: float, lat: float | None = None,
-            lon: float | None = None) -> None:
-        cell_id = self._target_cell(cell_id, lat, lon)
-        c = self.cells.get(cell_id)
+            lon: float | None = None, kind: str = "pothole") -> None:
+        store = self._store(kind)
+        need = self.cfg.brake_vans_required if kind == BRAKE else self.cfg.vans_required
+        win = self.cfg.brake_window_ms if kind == BRAKE else self.cfg.window_ms
+        cell_id = self._target_cell(cell_id, lat, lon, kind)
+        c = store.get(cell_id)
         if c is not None and not c.expired and ts <= c.restored_until:
             self.counts["replayed_hits"] += 1   # a backlog hit the restored state already counts
             return
@@ -316,20 +341,24 @@ class Engine:
             c_lat, c_lon = h3.cell_to_latlng(cell_id)   # cell centre for the map; street from the hit point
             c = Cell(cell_id, round(c_lat, 6), round(c_lon, 6), self.streets.lookup(cell_id, lat, lon), ts, ts, ts)
             c.anchor = (lat, lon) if lat is not None else (c_lat, c_lon)
-            self.cells[cell_id] = c
+            c.kind = kind
+            store[cell_id] = c
         c.hits.append((ts, vid, sev_est))
         c.last_seen = max(c.last_seen, ts)
         c.event_ts = ts
-        lo = c.last_seen - self.cfg.window_ms
+        lo = c.last_seen - win
         c.hits = deque(sorted(h for h in c.hits if h[0] >= lo))
-        if c.vans() >= self.cfg.vans_required:
+        if c.vans() >= need:
             c.confirmed = True
         # a lone shock on a confirmed cell is noted but does not keep it alive: a real pothole is felt
         # by several vans per window (live seeds: 2+ vans at least every 22 min), a kerb hit once is not
         if not c.confirmed or c.vans() >= self.cfg.refresh_vans:
             c.alive_ts = max(c.alive_ts, ts)
-        c.severity = severity_class(statistics.median(h[2] for h in c.hits))
-        self.counts["hits"] += 1
+        if kind == BRAKE:
+            c.severity = 2 if c.vans() >= 2 * need else 1   # braking: severity = how busy the zone is
+        else:
+            c.severity = severity_class(statistics.median(h[2] for h in c.hits))
+        self.counts["hits" if kind != BRAKE else "brake_hits"] += 1
         self.publish(c)
 
     def sweep(self) -> None:
@@ -337,52 +366,62 @@ class Engine:
         if self.max_ts is None:
             return
         self._last_sweep = self.max_ts
-        for cid in list(self.cells):
-            c = self.cells[cid]
+        for store in (self.cells, self.brakes):
+            self._sweep(store)
+
+    def _sweep(self, store: dict) -> None:
+        for cid in list(store):
+            c = store[cid]
             exp_at = c.alive_ts + self.cfg.ttl_ms
             if not c.expired and exp_at <= self.max_ts:
                 c.expired = True
                 c.event_ts = exp_at
                 self.publish(c)
             elif c.expired and exp_at + self.cfg.purge_ms <= self.max_ts:
-                del self.cells[cid]
-                self._out(self.cfg.t("hazard-state"), cid, None)   # tombstone: compaction drops the cell
+                del store[cid]
+                self._out(self.cfg.t("hazard-state"), self._key(c), None)   # tombstone: compaction drops the cell
 
     def state_of(self, c: Cell) -> str:
         return "expired" if c.expired else "confirmed" if c.confirmed else "suspect"
 
     def hazard_value(self, c: Cell) -> dict:
         n = c.vans()
+        need = self.cfg.brake_vans_required if c.kind == BRAKE else self.cfg.vans_required
         if c.confirmed:
-            n = max(n, self.cfg.vans_required)   # confirmed stays confirmed until TTL; never shown below n/n
-        return {"schema_version": SCHEMA_VERSION, "cell_id": c.cell_id, "state": self.state_of(c),
-                "vans_confirming": n, "vans_required": self.cfg.vans_required, "severity": c.severity,
-                "street_name": c.street, "lat": c.lat, "lon": c.lon, "first_seen_ms": c.first_seen,
-                "last_seen_ms": c.last_seen, "expires_at_ms": c.alive_ts + self.cfg.ttl_ms,
-                "event_ts_ms": c.event_ts}
+            n = max(n, need)   # confirmed stays confirmed until TTL; never shown below n/n
+        v = {"schema_version": SCHEMA_VERSION, "cell_id": c.cell_id, "state": self.state_of(c),
+             "vans_confirming": n, "vans_required": need, "severity": c.severity,
+             "street_name": c.street, "lat": c.lat, "lon": c.lon, "first_seen_ms": c.first_seen,
+             "last_seen_ms": c.last_seen, "expires_at_ms": c.alive_ts + self.cfg.ttl_ms,
+             "event_ts_ms": c.event_ts}
+        if c.kind == BRAKE:
+            v["type"] = BRAKE   # pothole records stay as before (no type = pothole)
+        return v
 
     def publish(self, c: Cell) -> None:
         v = self.hazard_value(c)
         self.counts["hazards"] += 1
         for name in ("hazards", "hazard-state", "hazards-ui"):
-            self._out(self.cfg.t(name), c.cell_id, v)
-        if v["severity"] >= 2:
+            self._out(self.cfg.t(name), self._key(c), v)
+        if c.kind != BRAKE and v["severity"] >= 2:   # the road desk fixes surfaces, not junction behaviour
             self._out(self.cfg.t("roaddesk-queue"), c.cell_id, v)
 
     # ---- restart: rebuild from the compacted state topic ----------------------------------------
     def restore(self, value: dict) -> None:
         cid = value["cell_id"]
+        kind = BRAKE if value.get("type") == BRAKE else "pothole"
         c = Cell(cid, value["lat"], value["lon"], value.get("street_name", ""), value["first_seen_ms"],
                  value["last_seen_ms"], value["event_ts_ms"], confirmed=value["state"] == "confirmed",
                  expired=value["state"] == "expired", severity=int(value.get("severity", 1)))
         # van ids are not in the state record: placeholders at last_seen keep n/3 until the window passes them
         c.anchor = (c.lat, c.lon)
+        c.kind = kind
         c.restored_until = c.last_seen
         c.alive_ts = min(c.last_seen, int(value.get("expires_at_ms", c.last_seen + self.cfg.ttl_ms)) - self.cfg.ttl_ms)
         base = (SEVERITY_EDGES_G[0] - 0.3, 1.8, 2.7)[c.severity - 1]
         for i in range(int(value.get("vans_confirming", 0))):
             c.hits.append((c.last_seen, f"restored-{i}", base))
-        self.cells[cid] = c
+        self._store(kind)[cid] = c
         self.max_ts = max(self.max_ts or 0, c.last_seen)
 
     # ---- health --------------------------------------------------------------------------------
@@ -406,6 +445,7 @@ class Engine:
                 "dlq_by_reason": life, "dedupe_window_count": win["dedupe"], "late_count": self.counts["late"],
                 "in_count": self.counts["in"], "cells_suspect": states["suspect"],
                 "cells_confirmed": states["confirmed"], "cells_expired": states["expired"],
+                "brake_cells_confirmed": sum(1 for c in self.brakes.values() if self.state_of(c) == "confirmed"),
                 "watermark_ms": (self.max_ts - self.cfg.lateness_ms) if self.max_ts is not None else None}
 
     def emit_health(self) -> None:

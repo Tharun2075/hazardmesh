@@ -55,6 +55,12 @@
       "minimum": 0,
       "maximum": 16,
       "description": "peak vertical acceleration deviation from 1 g in this second"
+    },
+    "decel_g": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "description": "peak longitudinal deceleration in this second, in g (optional; harsh braking when >= the engine's brake threshold)"
     }
   },
   "required": [

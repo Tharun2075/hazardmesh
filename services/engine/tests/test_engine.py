@@ -472,3 +472,75 @@ def test_replay_with_injected_dup_late_bad_still_clean():
     ("data/raw.json", "schemas/raw.json")])
 def test_vendored_files_match_repo(vendored, original):
     assert (ENGINE / vendored).read_bytes() == (REPO / original).read_bytes()
+
+
+# ---- harsh braking (second hazard type, separate cells) -----------------------------------------
+def last_brake(e, cell=CELL):
+    hs = [v for k, v in e.rec.on("hazards") if k == "hb:" + cell]
+    return hs[-1] if hs else None
+
+
+def test_three_vans_braking_hard_confirm_a_hotspot(eng):
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):
+        eng.process(fix(vid, T0 + i * 60_000, decel_g=0.6))
+        h = last_brake(eng)
+        assert h["state"] == ("confirmed" if i == 2 else "suspect") and h["vans_required"] == 3
+    assert h["type"] == "harsh_braking" and h["severity"] == 1
+    assert validator("hazard").is_valid(h)
+    # own cells: no pothole record, nothing for the road desk, the state key is prefixed
+    assert last_hazard(eng) is None and eng.rec.on("roaddesk-queue") == []
+    assert eng.rec.on("hazard-state")[-1] == ("hb:" + CELL, h)
+    assert eng.health()["brake_cells_confirmed"] == 1 and eng.health()["cells_confirmed"] == 0
+
+
+def test_noise_brakes_do_not_confirm(eng):
+    # one van braking at the same spot three times, two vans, or brakes outside the window stay suspect
+    for i in range(3):
+        eng.process(fix("VAN-07", T0 + i * 60_000, decel_g=0.7))
+    eng.process(fix("VAN-08", T0 + 200_000, decel_g=0.7))
+    assert last_brake(eng)["state"] == "suspect" and last_brake(eng)["vans_confirming"] == 2
+    eng.process(fix("VAN-09", T0 + 200_000 + 16 * 60_000, decel_g=0.7))   # 16 min later: the others left the window
+    assert last_brake(eng)["state"] == "suspect"
+
+
+def test_normal_braking_and_old_records_are_ignored(eng):
+    eng.process(fix("VAN-01", T0, decel_g=0.3))          # below 0.40 g: ordinary stop
+    eng.process(fix("VAN-02", T0 + 1000))                # pre-braking record without decel_g is still valid
+    eng.process(fix("VAN-03", T0 + 2000, decel_g=0.9, speed=1.0))   # parking manoeuvre
+    assert last_brake(eng) is None and eng.rec.on("dlq") == []
+
+
+def test_pothole_and_brake_on_same_cell_stay_apart(eng):
+    for i, vid in enumerate(["VAN-01", "VAN-02", "VAN-03"]):
+        eng.process(fix(vid, T0 + i * 60_000, z=SEV2_Z, decel_g=0.6))
+    p, b = last_hazard(eng), last_brake(eng)
+    assert "type" not in p and p["severity"] == 2 and b["type"] == "harsh_braking"
+    assert {k for k, _ in eng.rec.on("roaddesk-queue")} == {CELL}   # braking never goes to the road desk
+
+
+def test_brake_restore_and_tombstone(streets):
+    rec = Rec()
+    e1 = Engine(Config(), rec, streets=streets, clock=lambda: NOW / 1000)
+    e1.rec = rec
+    for i, vid in enumerate(["VAN-01", "VAN-02"]):
+        e1.process(fix(vid, T0 + i * 1000, decel_g=0.6))
+    rec2 = Rec()
+    e2 = Engine(Config(), rec2, streets=streets, clock=lambda: NOW / 1000)
+    e2.rec = rec2
+    e2.restore(rec.on("hazard-state")[-1][1])
+    assert CELL in e2.brakes and CELL not in e2.cells
+    e2.process(fix("VAN-03", T0 + 5000, decel_g=0.6))
+    assert last_brake(e2)["state"] == "confirmed"
+    e2.process(fix("VAN-04", T0 + 5000 + 2 * 3_600_000 + 60_000, lat=12.99, lon=77.60))   # TTL + purge pass
+    assert [v["state"] for k, v in rec2.on("hazards") if k == "hb:" + CELL][-1] == "expired"
+    assert all(k.startswith("hb:") for k, v in rec2.on("hazard-state") if v and v.get("type"))
+
+
+def test_replay_sim_confirms_braking_hotspots():
+    from hazardmesh_engine.score import replay, score
+    # seed 42: 2 of 3 hotspots see 3 distinct vans in 30 min; seed 7: all 3. Noise never confirms.
+    for seed, found in [(42, 2), (7, 3)]:
+        eng, _, seeded = replay(sim_lines(seed=seed, minutes=30))
+        assert score(eng, seeded)["recall"] == 1.0 and score(eng, seeded)["precision"] == 1.0
+        s = score(eng, eng.seeded_brake, eng.brakes)
+        assert s["seeded"] == 3 and s["hazards_found"] == found and s["false_positives"] == 0, s

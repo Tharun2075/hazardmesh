@@ -27,16 +27,23 @@ def replay(lines, cfg: Config | None = None):
     outs: list[tuple[str, str, object]] = []
     eng = Engine(cfg, lambda t, k, v: outs.append((t, k, v)), streets=_STREETS)
     run_stdin(eng, cfg, lines)
+    eng.seeded_brake = seeded_of(lines, cfg, "brake_seeded")
+    return eng, outs, seeded_of(lines, cfg, "hazard_seeded")
+
+
+def seeded_of(lines, cfg: Config, kind: str) -> dict[str, str]:
     seeded = {}
     for ln in lines:
         o = json.loads(ln)
-        if o["topic"] == cfg.t("truth") and o["value"]["kind"] == "hazard_seeded":
+        if o["topic"] == cfg.t("truth") and o["value"]["kind"] == kind:
             seeded[o["value"]["hazard_id"]] = o["value"]["cell_id"]
-    return eng, outs, seeded
+    return seeded
 
 
-def score(eng: Engine, seeded: dict[str, str]) -> dict:
-    confirmed = {cid for cid, c in eng.cells.items() if c.confirmed}
+def score(eng: Engine, seeded: dict[str, str], cells: dict | None = None) -> dict:
+    """cells: eng.cells (potholes, the default) or eng.brakes (harsh-braking hotspots)."""
+    cells = eng.cells if cells is None else cells
+    confirmed = {cid for cid, c in cells.items() if c.confirmed}
     tp_strict = sum(1 for c in seeded.values() if c in confirmed)
     found, fp = set(), 0
     for cid in confirmed:
@@ -52,7 +59,7 @@ def score(eng: Engine, seeded: dict[str, str]) -> dict:
             "strict_same_cell": tp_strict,
             "precision": round(tp / (tp + fp), 3) if tp + fp else 1.0,
             "recall": round(len(found) / len(seeded), 3) if seeded else 1.0,
-            "suspect_cells": sum(1 for c in eng.cells.values() if not c.confirmed)}
+            "suspect_cells": sum(1 for c in cells.values() if not c.confirmed)}
 
 
 if __name__ == "__main__":
@@ -60,3 +67,4 @@ if __name__ == "__main__":
         with open(path) as f:
             eng, _, seeded = replay(f)
         print(path, json.dumps(score(eng, seeded)))
+        print(path, "harsh_braking", json.dumps(score(eng, eng.seeded_brake, eng.brakes)))

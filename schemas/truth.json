@@ -14,7 +14,10 @@
       "enum": [
         "hazard_seeded",
         "hazard_hit",
-        "false_shock"
+        "false_shock",
+        "brake_seeded",
+        "brake_hit",
+        "false_brake"
       ]
     },
     "hazard_id": {

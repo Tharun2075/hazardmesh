@@ -72,6 +72,14 @@
       "type": "integer",
       "minimum": 0,
       "description": "set by the gateway only"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "pothole",
+        "harsh_braking"
+      ],
+      "description": "hazard type; absent means pothole"
     }
   },
   "required": [
