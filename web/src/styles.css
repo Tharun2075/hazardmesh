@@ -764,3 +764,20 @@ button:focus-visible,
     filter: invert(1) hue-rotate(180deg);
   }
 }
+
+/* Harsh-braking hotspots: second hazard type, chart-4 everywhere (map layer, count line, accuracy line) */
+.hm-brake-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.hm-brake-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--chart-4);
+}

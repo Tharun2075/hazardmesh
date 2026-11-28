@@ -30,6 +30,9 @@ interface ThemePalette {
   ink: RGBA;
   chart1: RGBA;
   accent: RGBA;
+  brakeFill: RGBA;
+  brakeFaint: RGBA;
+  brakeLine: RGBA;
 }
 
 const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
@@ -194,6 +197,10 @@ function readPalette(): ThemePalette {
     ink: tokenRGBA('--ink', 255),
     chart1: tokenRGBA('--chart-1', 255),
     accent: tokenRGBA('--accent', 255),
+    // harsh-braking hotspots: their own layer in chart-4, so they never read as potholes (error/warn)
+    brakeFill: tokenRGBA('--chart-4', 150),
+    brakeFaint: tokenRGBA('--chart-4', 50),
+    brakeLine: tokenRGBA('--chart-4', 255),
   };
 }
 
@@ -421,6 +428,9 @@ export function createMap(
 
   function buildLayers(): Layer[] {
     const activePalette = palette;
+    const allCells = hazards;
+    const brakes = allCells.filter((d) => d.type === 'harsh_braking');
+    const potholes = allCells.filter((d) => d.type !== 'harsh_braking');
     const activeZoomScale = zoomScale;
     const activeSelectedId = selectedVanId;
     const selectedVans =
@@ -430,7 +440,7 @@ export function createMap(
 
     const hazardHexLayer = new H3HexagonLayer<HazardCell>({
       id: 'hazard-hexes',
-      data: hazards,
+      data: potholes,
       getHexagon: (d: HazardCell) => d.cell_id,
       extruded: false,
       stroked: true,
@@ -464,8 +474,8 @@ export function createMap(
     // Integrator: a res-10 hex is only a few pixels at city zoom, so each cell also gets a marker
     // that never shrinks below 14 px. State is shown by fill + outline weight + the text label.
     // 1/n suspects (one van) get a small faint dot instead, so dozens of single shocks never hide the map.
-    const quietHazards = hazards.filter(isQuiet);
-    const loudHazards = hazards.filter((d) => !isQuiet(d));
+    const quietHazards = potholes.filter(isQuiet);
+    const loudHazards = potholes.filter((d) => !isQuiet(d));
     const quietMarkerLayer = new ScatterplotLayer<HazardCell>({
       id: 'hazard-markers-quiet',
       data: quietHazards,
@@ -506,7 +516,7 @@ export function createMap(
     // says "suspect", so label only confirmed cells and, on wide screens, suspects that a second van has hit.
     const wide = container.clientWidth >= NARROW_WIDTH_PX;
     const labelled = placeLabels(
-      hazards.filter((d) => d.state === 'confirmed' || (wide && d.state === 'suspect' && d.vans_confirming >= 2)),
+      potholes.filter((d) => d.state === 'confirmed' || (wide && d.state === 'suspect' && d.vans_confirming >= 2)),
       (lon, lat) => {
         const p = map.project([lon, lat]);
         return [p.x, p.y];
@@ -611,9 +621,44 @@ export function createMap(
       },
     });
 
+    const brakeHexLayer = new H3HexagonLayer<HazardCell>({
+      id: 'brake-hexes',
+      data: brakes,
+      getHexagon: (d: HazardCell) => d.cell_id,
+      extruded: false,
+      stroked: true,
+      filled: true,
+      lineWidthUnits: 'pixels',
+      lineWidthMinPixels: 1,
+      getFillColor: (d: HazardCell) => (d.state === 'confirmed' ? activePalette.brakeFill : activePalette.brakeFaint),
+      getLineColor: activePalette.brakeLine,
+      getLineWidth: 1,
+      pickable: false,
+      updateTriggers: { getFillColor: [themeRevision], getLineColor: [themeRevision] },
+    });
+    // Suspect brake cells (1-2 vans) stay hex-only; a confirmed hotspot gets a ring marker like a pothole, other colour.
+    const brakeMarkerLayer = new ScatterplotLayer<HazardCell>({
+      id: 'brake-markers',
+      data: brakes.filter((d) => d.state === 'confirmed'),
+      getPosition: (d: HazardCell) => [d.lon, d.lat],
+      radiusUnits: 'meters',
+      getRadius: 70,
+      radiusMinPixels: 12,
+      stroked: true,
+      filled: true,
+      lineWidthUnits: 'pixels',
+      getFillColor: activePalette.brakeFill,
+      getLineColor: activePalette.brakeLine,
+      getLineWidth: 3,
+      pickable: false,
+      updateTriggers: { getFillColor: [themeRevision], getLineColor: [themeRevision] },
+    });
+
     return [
+      brakeHexLayer,
       hazardHexLayer,
       quietMarkerLayer,
+      brakeMarkerLayer,
       hazardMarkerLayer,
       selectedRingLayer,
       vanArrowLayer,

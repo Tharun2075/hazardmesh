@@ -161,13 +161,49 @@ def test_fast_default_start_ends_before_wall_clock():
     before = int(time.time() * 1000)
     buf = io.StringIO()
     Simulator(parse_args(["--dry-run", "--fast", "--vans", "2", "--duration", "60"]), StdoutSink(buf)).run()
+    after = int(time.time() * 1000)
     ts = [r["value"]["event_ts_ms"] for r in map(json.loads, buf.getvalue().splitlines())
           if r["topic"].endswith("raw-telemetry")]
     assert len(ts) == 120
     assert max(ts) <= int(time.time() * 1000)            # the engine drops events ahead of the wall clock
-    assert before - 122_000 <= min(ts) <= before - 119_000  # duration (60 s) + 60 s margin back
+    assert before - 122_000 <= min(ts) <= after - 119_000   # duration (60 s) + 60 s margin back (sim reads its clock in between)
 
 
 def test_explicit_start_ms_wins_over_fast_default():
     _, recs = run("--vans", "2", "--duration", "5")
     assert min(r["value"]["event_ts_ms"] for r in raw_of(recs)) == START
+
+
+def _pothole_truth(recs):
+    return [r["value"] for r in truth_of(recs) if not r["value"]["kind"].startswith(("brake", "false_brake"))]
+
+
+def test_braking_off_leaves_pothole_truth_unchanged(fifteen_min):
+    _, recs = fifteen_min
+    _, off = run("--vans", "30", "--duration", "900", "--seed", "42",
+                 "--hotspots", "0", "--harsh-p", "0", "--false-brake", "0")
+    assert _pothole_truth(off) == _pothole_truth(recs)          # braking uses its own random stream
+    assert not [r for r in truth_of(off) if r["value"]["kind"] in ("brake_seeded", "brake_hit", "false_brake")]
+
+
+def test_hotspots_are_seeded_far_from_potholes_and_get_braked(fifteen_min):
+    from hazardmesh_sim.roads import haversine_m
+    _, recs = fifteen_min
+    tv = [r["value"] for r in truth_of(recs)]
+    holes = list({t["hazard_id"]: t for t in tv if t["kind"] == "hazard_seeded"}.values())
+    spots = list({t["hazard_id"]: t for t in tv if t["kind"] == "brake_seeded"}.values())   # re-announced
+    assert len(spots) == 3
+    for s in spots:
+        assert all(haversine_m(s["lat"], s["lon"], h["lat"], h["lon"]) >= 800 for h in holes)
+    vans = collections.defaultdict(set)
+    for t in tv:
+        if t["kind"] == "brake_hit":
+            vans[t["hazard_id"]].add(t["vehicle_id"])
+    assert vans and set(vans) <= {s["hazard_id"] for s in spots}
+
+
+def test_decel_g_is_bounded_and_hard_only_on_brakes(fifteen_min):
+    _, recs = fifteen_min
+    d = [r["value"]["decel_g"] for r in raw_of(recs)]
+    assert all(0.0 <= x <= 2.0 for x in d)
+    assert sum(x >= 0.40 for x in d) < 0.01 * len(d)            # harsh brakes are rare events

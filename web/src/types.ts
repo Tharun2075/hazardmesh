@@ -12,6 +12,8 @@ export interface HazardCell {
   vans_confirming: number; vans_required: number; severity: number; street_name: string;
   lat: number; lon: number; first_seen_ms: number; last_seen_ms: number; expires_at_ms: number;
   event_ts_ms: number; gateway_ts_ms: number;
+  /** "harsh_braking" = harsh-braking hotspot (keyed "hb:"+cell_id in the UI); absent = pothole */
+  type?: 'harsh_braking';
 }
 export interface Advisory {
   schema_version: number; vehicle_id: string; cell_id: string; distance_m: number;
@@ -46,6 +48,8 @@ export interface AccuracyStats {
   schema_version: number; ts_ms: number; window_min: number;
   true_positives: number; false_positives: number; false_negatives: number;
   false_alarm_rate: number; recall: number;
+  /** harsh-braking hotspots, same fields; top-level fields are potholes */
+  braking?: Pick<AccuracyStats, 'true_positives' | 'false_positives' | 'false_negatives' | 'false_alarm_rate' | 'recall'>;
 }
 export interface HazardRemoved { schema_version: number; cell_id: string; gateway_ts_ms: number }
 export interface Snapshot {

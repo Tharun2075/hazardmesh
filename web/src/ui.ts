@@ -24,7 +24,10 @@ export interface HmUI {
   setVanList(vans: VanPosition[], advisories: Map<string, Advisory>): void;
   setLatency(p50_ms: number | null, p95_ms: number | null, samples: number): void;
   setHealth(h: TopicHealth | null): void;
-  setHazardCounts(c: { suspect: number; confirmed: number; expired: number }): void;
+  setHazardCounts(
+    c: { suspect: number; confirmed: number; expired: number },
+    brake?: { suspect: number; confirmed: number },
+  ): void;
   setRoaddesk(rows: RoaddeskRow[]): void;
   setAccuracy(a: AccuracyStats | null): void;
   setInjectAvailable(on: boolean): void;
@@ -395,6 +398,12 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
   const countConfirmedEl = createCountTile('confirmed', 'Confirmed');
   const countExpiredEl = createCountTile('expired', 'Expired');
   countsCard.appendChild(countsGrid);
+  // Second hazard type: harsh-braking hotspots get their own line and colour (chart-4), never mixed into pothole tiles.
+  const brakeCountRow = el('p', 'hm-brake-row');
+  brakeCountRow.appendChild(el('span', 'hm-brake-swatch'));
+  const brakeCountText = el('span', 'hm-mono', 'Harsh-braking hotspots: 0 confirmed · 0 suspect');
+  brakeCountRow.appendChild(brakeCountText);
+  countsCard.appendChild(brakeCountRow);
   sidebar.appendChild(countsCard);
 
   // (d) Accuracy card
@@ -406,6 +415,7 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
 
   const accContent = el('div', 'hm-acc-content');
   accContent.hidden = true;
+  accContent.appendChild(el('span', 'hm-lat-label', 'Potholes'));
   const accMetrics = el('div', 'hm-acc-metrics');
 
   const farWrap = el('div', 'hm-acc-metric');
@@ -424,6 +434,12 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
 
   const accConfusion = el('p', 'hm-acc-counts hm-mono');
   accContent.appendChild(accConfusion);
+  const accBrake = el('p', 'hm-brake-row');
+  accBrake.hidden = true;
+  accBrake.appendChild(el('span', 'hm-brake-swatch'));
+  const accBrakeText = el('span', 'hm-mono');
+  accBrake.appendChild(accBrakeText);
+  accContent.appendChild(accBrake);
   accCard.appendChild(accContent);
 
   accCard.appendChild(el('p', 'hm-footnote', 'Measured against synthetic ground truth.'));
@@ -754,7 +770,11 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
     healthStrip.insertBefore(badge, healthStrip.firstChild);
   }
 
-  const setHazardCounts = (c: { suspect: number; confirmed: number; expired: number }): void => {
+  const setHazardCounts = (
+    c: { suspect: number; confirmed: number; expired: number },
+    brake: { suspect: number; confirmed: number } = { suspect: 0, confirmed: 0 },
+  ): void => {
+    brakeCountText.textContent = `Harsh-braking hotspots: ${brake.confirmed} confirmed · ${brake.suspect} suspect`;
     countSuspectEl.textContent = String(c.suspect);
     countConfirmedEl.textContent = String(c.confirmed);
     countExpiredEl.textContent = String(c.expired);
@@ -807,7 +827,9 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
 
   const setAccuracy = (a: AccuracyStats | null): void => {
     // Hide until there is something to measure (no confirmed cell and no seeded hazard reached yet).
-    if (!a || a.true_positives + a.false_positives + a.false_negatives === 0) {
+    const n = (x: { true_positives: number; false_positives: number; false_negatives: number }): number =>
+      x.true_positives + x.false_positives + x.false_negatives;
+    if (!a || n(a) + (a.braking ? n(a.braking) : 0) === 0) {
       accTitle.textContent = 'Accuracy vs simulator truth';
       accEmpty.hidden = false;
       accContent.hidden = true;
@@ -820,6 +842,11 @@ export function createUI(root: HTMLElement, h: UIHandlers): HmUI {
     farVal.textContent = formatPct(a.false_alarm_rate);
     recVal.textContent = formatPct(a.recall);
     accConfusion.textContent = `TP ${a.true_positives} · FP ${a.false_positives} · FN ${a.false_negatives}`;
+    const b = a.braking;
+    accBrake.hidden = !b;
+    if (b) {
+      accBrakeText.textContent = `Harsh braking: false alarms ${formatPct(b.false_alarm_rate)} · recall ${formatPct(b.recall)} · TP ${b.true_positives} · FP ${b.false_positives} · FN ${b.false_negatives}`;
+    }
   };
 
   const showToast = (a: Advisory): void => {
