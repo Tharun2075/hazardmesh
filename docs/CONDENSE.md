@@ -50,11 +50,11 @@ Deployments (the six live nodes, as shown on the canvas):
 | hazardmesh-sim | Input Connector | 1.1.0 | 867d044 |
 | hazardmesh-engine | Transform | 1.3.0 | 867d044 |
 | hazardmesh-advisor | Transform | 1.1.0 | 557a501 |
-| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.4.0 | 6d8fff9 (dashboard from 8ea5a54) |
+| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.5.0 | 6d8fff9 (dashboard from df01b56) |
 | hazardmesh-archiver | Output Connector | 1.1.0 | d054947 |
 | hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
 
-Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL.
+Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap.
 
 
 ![Condense canvas, 6 nodes running](shots/condense-canvas-6-running.png)
