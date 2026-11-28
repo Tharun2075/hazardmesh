@@ -24,7 +24,7 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
    Vans move, confirmed hazard cells appear, the health panel is green.
 2. Add `health` to that URL: it returns JSON with `"status":"ok"`, the Kafka state and the record count.
 3. In the Condense console, workspace **HazardMesh** (the 2 organiser accounts are Environment Admin,
-   see E9 in [docs/TEST-REPORT.md](docs/TEST-REPORT.md)): the pipeline canvas shows 6 nodes Running;
+   see E9 in [docs/TEST-REPORT.md](docs/TEST-REPORT.md)): the pipeline canvas shows 7 nodes Running;
    click any node > Preview Logs to see its live count line.
 4. Compare the node versions with the versions table in [docs/CONDENSE.md](docs/CONDENSE.md#2-pipeline-canvas).
 5. In the event's Kafka dashboard (cluster Hackathon): Topics shows the `hazardmesh_` topics filling

@@ -73,7 +73,7 @@ Details: [CONDENSE.md](CONDENSE.md).
 - **Versioned redeploys**: new code goes out as a new application version on the same deployment, so the
   public URL does not change.
 - Prebuilt Library utilities (Split, Merge, Data Utility, SQL) were not in our workspace Library, so the
-  engine does validation and routing itself; the six nodes stay well inside the 10-connector limit.
+  engine does validation and routing itself; the seven nodes stay well inside the 10-connector limit.
 
 ## 2. Mobility relevance and impact (25)
 - A clear mobility problem (road hazards on delivery routes) for named users: fleet safety manager, van
@@ -143,7 +143,7 @@ Details: [CONDENSE.md](CONDENSE.md).
 
 ## 5. Presentation and clarity (10)
 - One live URL for judges; dashboard with map, van display preview, pipeline health, DLQ chip, accuracy
-  card and the road-desk tab; works on laptop and phone widths (screenshots in `docs/shots/`). All six pipeline nodes Running on the Condense canvas: ![Condense canvas, 6 nodes running](shots/condense-canvas-6-running.png).
+  card and the road-desk tab; works on laptop and phone widths (screenshots in `docs/shots/`). All seven pipeline nodes Running on the Condense canvas: ![Condense canvas, 7 nodes running](shots/condense-canvas-7-running.png).
 - README with setup, every config variable, the data generator, and three ways to reproduce (offline,
   local Kafka, Condense). Architecture diagram in light and dark themes. Demo video under 5 minutes.
 
