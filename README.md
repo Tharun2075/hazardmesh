@@ -125,6 +125,27 @@ python -m hazardmesh_sim --vans 30 --rate 1                             # live, 
 python -m hazardmesh_sim --inject-late 0.02 --inject-dup 0.02 --inject-bad 0.02
 ```
 
+## Harsh-braking hotspots (second hazard type)
+Besides potholes, the simulator seeds 3 junction hotspots (at least 800 m from any pothole) where a
+passing van brakes hard (`decel_g` 0.40 g or more) with probability `--harsh-p` (default 0.7), plus random
+hard brakes anywhere (`--false-brake`, default 0.0005 per fix). The engine confirms a hotspot when
+**3 distinct vans** brake hard in the same H3 resolution-10 cell within **15 minutes**; its records carry
+`"type":"harsh_braking"` and live under keys `hb:<cell>`, so pothole records are byte-for-byte unchanged.
+Approaching vans get "Harsh braking zone ahead"; the dashboard draws hotspots as their own layer and
+colour, and the accuracy card reports each type separately. `--hotspots 0 --harsh-p 0 --false-brake 0`
+turns the feature off and gives the old pothole stream exactly.
+
+Why 3 vans and 15 minutes (measured on a 1-hour simulated run at the 0.40 g threshold): random
+brakes never put more than 2 distinct vans in one cell in any window, so 3 gives no false confirms; and
+15 minutes is the shortest window in which all three hotspots reach 3 distinct vans (best counts per
+hotspot: 5 min 2/2/2, 10 min 3/2/2, 15 min 3/3/3, 30 min 4/4/4). It is also the pothole window, so both
+types follow one rule.
+
+Offline replay (path A, 15 simulated minutes): potholes 3/3, precision 1.0, recall 1.0 (unchanged);
+harsh braking 1 of 3 confirmed, precision 1.0, recall 0.33, because 15 minutes of traffic is too little
+for every hotspot. Over 60 simulated minutes (`--duration 3600`) braking scores precision 1.0 in three
+seeds with recall 1.0, 0.67 and 1.0. The score command prints one line per type.
+
 ## Reproduce the demo
 
 ### A. Offline, no Kafka (about 5 minutes)
@@ -140,8 +161,8 @@ python -m hazardmesh_engine --stdin < /tmp/sim.jsonl > /tmp/engine.jsonl    # en
 grep '"state":"confirmed"' /tmp/engine.jsonl | head -3                      # confirmed hazard cells
 cd ../../web && npm ci && npm run dev                                       # dashboard on mock data
 ```
-A good run of the score line prints `"seeded": 3, "confirmed_cells": 3, ... "precision": 1.0,
-"recall": 1.0` (the suspect count varies). `--fast` replays the 15 minutes on a virtual clock that ends
+A good run of the pothole score line prints `"seeded": 3, "confirmed_cells": 3, ... "precision": 1.0,
+"recall": 1.0` (the suspect count varies); a second line, `harsh_braking`, scores the braking hotspots. `--fast` replays the 15 minutes on a virtual clock that ends
 a minute before now, so the engine treats every event as on time; an explicit `--start-ms` overrides it.
 
 `npm run dev` without `VITE_SSE_URL` runs the dashboard on built-in mock data at
@@ -212,6 +233,8 @@ Recorded results: [docs/S1-CHECK.md](docs/S1-CHECK.md), [docs/ENGINE-CHECK.md](d
 ## Limits
 - Accuracy is measured only against the simulator's own ground truth, not real roads. Recall depends on
   traffic: a pothole that fewer than 3 distinct vans cross within 15 minutes is never confirmed.
+- Harsh-braking hotspots are simulated junctions; real hard braking also comes from traffic and driving
+  style, so the 3-van, 15-minute rule would need tuning on real fleet data.
 - The false alarm rate grows with the rate of random shocks (kerbs, speed bumps); see
   [docs/ENGINE-CHECK.md](docs/ENGINE-CHECK.md). The thresholds are settings, not tuned on real data.
 - One fixed Bengaluru box; a fixed 60-minute TTL, restarted only by a corroborated hit (no decay or repair flow).

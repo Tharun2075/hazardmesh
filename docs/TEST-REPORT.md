@@ -58,3 +58,28 @@ Notes on tool changes (the pass criteria were not changed):
 2. `tools/guard-scan.sh` accepts the PLAN E11 form `guard-scan.sh PATH...` (before it needed the word `phrases`).
 3. `license-checker` reports the project's own `private: true` package as UNLICENSED, so the command gets `--excludePrivatePackages` (its package.json declares MIT). `pip-licenses` is run in a scratch venv, not the repo venv.
 4. E4 timing: latency is measured from the event time of the third hit, with the observer van's fix phase randomised over the 1 Hz reporting cycle. Hit points are chosen at least 450 m apart and away from live cells, so a repeat advisory is never deduped. The hazard position is matched within 150 m because the engine snaps hits to the nearest street. The headless browser needs software GL (`OWN_BROWSER_GL=1`) or the map does not render. "All stages Running" is evidenced by the on-screen "4/4 stages running" pill (gateway `/health`), not by the Condense console canvas (see A2).
+
+## Harsh-braking hotspots (2026-11-28, commits 867d044..8ea5a54)
+
+Test plan: `research/BRAKE-TESTS.md` (outside the repo). Unit tests, no network:
+
+| service | before | after |
+|---|---|---|
+| sim | 12 | 15 passed |
+| engine | 41 | 47 passed |
+| advisor | 11 | 13 passed |
+| gateway | 29 | 32 passed |
+| archiver | 17 | 18 passed |
+
+Web: `npm run build` passes; `brand-check` passes (new colour is the existing `--chart-4` token).
+
+Offline replay (README path A, default seed, 15 simulated minutes):
+
+| type | seeded | confirmed | TP | FP | FN | precision | recall |
+|---|---|---|---|---|---|---|---|
+| pothole | 3 | 3 | 3 | 0 | 0 | 1.0 | 1.0 |
+| harsh braking | 3 | 1 | 1 | 0 | 2 | 1.0 | 0.33 |
+
+60 simulated minutes, harsh braking: seed default 3/3 (P 1.0, R 1.0), seed 42 2/3 (P 1.0, R 0.67),
+seed 7 3/3 (P 1.0, R 1.0). Pothole truth with braking switched off (`--hotspots 0 --harsh-p 0
+--false-brake 0`) is identical to the old stream (sim test `test_braking_off_leaves_pothole_truth_unchanged`).

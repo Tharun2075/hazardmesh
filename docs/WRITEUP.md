@@ -32,6 +32,10 @@ A streaming pipeline on Condense crowd-confirms road hazards from shocks felt by
    cells, counts **distinct vans** per cell in a sliding 15-minute window, confirms at 3, and expires a
    cell 60 minutes after its last corroborated hit (2 or more distinct vans in the window). State is kept in a compacted Kafka topic.
 3. `hazardmesh-advisor` joins live van positions with confirmed cells and warns vans heading towards one.
+   A second hazard type, **harsh-braking hotspots**, runs through the same stages: 3 distinct vans braking
+   at 0.40 g or more in one cell within 15 minutes confirm a hotspot; vans approaching get "Harsh braking
+   zone ahead", and the dashboard shows hotspots as a separate layer with their own accuracy row. Random
+   hard brakes never reached 3 distinct vans in a cell in a simulated hour, which is why N is 3.
 4. `hazardmesh-gateway` serves one live SSE stream and the dashboard at a public HTTPS path that
    Condense exposes.
 
