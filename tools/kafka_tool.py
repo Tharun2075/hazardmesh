@@ -249,7 +249,7 @@ def cmd_lag(a) -> int:
         tops = ", ".join(f"{t[len(PREFIX):]} {rate[t]:.1f}/s" for t in tl) or "no committed offsets"
         print(f"{g:32s} {members.get(g, 0):7d} {sum(lag0[g].values()):9d} {sum(lag1[g].values()):7d}  {tops}"
               + ("  [idle leftover]" if not members.get(g) else ""))
-    print("note: advisor, gateway and fleet-health assign partitions themselves and commit no offsets, so the broker holds "
+    print("note: advisor and gateway assign partitions themselves and commit no offsets, so the broker holds "
           "no lag for them; groups with 0 members are idle leftovers")
     print("topic msg/s: " + ", ".join(f"{t[len(PREFIX):]} {rate[t]:.1f}" for t in topics if rate[t] > 0))
     c.close()

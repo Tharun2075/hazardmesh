@@ -23,9 +23,9 @@ OpenStreetMap roads in Bengaluru. No personal data is used.
 ## Proof at a glance
 | claim | evidence |
 |---|---|
-| Live on Condense: 7 nodes Running (sim 1.1.0, engine 1.3.0, advisor 1.1.0, gateway 1.7.0, archiver 1.1.0, fleet-health 1.0.1, Library Data Simulator) | [CONDENSE.md section 1](docs/CONDENSE.md#1-custom-applications-6-apps-and-one-library-node-7-nodes), [canvas shot](docs/shots/condense-canvas-7-running.png) |
-| Tests: 175/175 pass on Python 3.11 and 3.12 (sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35) | [TEST-REPORT.md](docs/TEST-REPORT.md) |
-| Kafka lag 0-25 messages (under 1 s), not growing, at 30 msg/s on `raw-telemetry` | [CONDENSE.md 7a](docs/CONDENSE.md#7a-operating-numbers), [lag shot](docs/shots/kafka-lag.png) |
+| Live on Condense: 7 nodes Running (sim 1.1.0, engine 1.3.0, advisor 1.1.0, gateway 1.7.0, archiver 1.1.0, fleet-health 1.1.0, Library Data Simulator) | [CONDENSE.md section 1](docs/CONDENSE.md#1-custom-applications-6-apps-and-one-library-node-7-nodes), [canvas shot](docs/shots/condense-canvas-7-running.png) |
+| Tests: 177/177 pass on Python 3.11 and 3.12 (sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 37) | [TEST-REPORT.md](docs/TEST-REPORT.md) |
+| Kafka lag 0-30 messages (about 1 s), not growing, at 30 msg/s on `raw-telemetry`; 3 consumer groups (engine, archiver, fleet-health) | [CONDENSE.md 7a](docs/CONDENSE.md#7a-operating-numbers), [lag shot](docs/shots/kafka-lag.png) |
 
 ## Judges: check it yourself in 2 minutes
 1. Open the public dashboard (no login): `https://app.condense.io/7f649faa-f88e-4434-b7ce-8eb3beed2837/`.
@@ -254,7 +254,7 @@ calls this route and holds no token.
 ## Tests
 No network is needed; Kafka is faked. Run from the repo root inside the venv from path A; the loop
 installs each service's requirements plus `requirements-test.txt` (pytest) before testing it. Expected:
-sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 35 passed (175 in total).
+sim 15, engine 47, advisor 13, gateway 47, archiver 18, fleet-health 37 passed (177 in total).
 ```
 for s in sim engine advisor gateway archiver fleet-health; do (cd services/$s && pip install -r requirements.txt -r requirements-test.txt && pytest -q); done
 python tools/validate_schemas.py samples/good/*.json samples/bad/*.json    # good valid, every bad rejected

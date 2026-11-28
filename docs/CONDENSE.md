@@ -64,9 +64,9 @@ Deployments (the seven live nodes, as shown on the canvas):
 | hazardmesh-gateway | Output Connector, Expose HTTPs | 1.7.0 | cbe6f8a (vehicle_alert + /health fleet_health; road-desk export 726ed0b, wheels bundled) |
 | hazardmesh-archiver | Output Connector | 1.1.0 | d054947 |
 | hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
-| hazardmesh-fleet-health | Transform | 1.0.1 | 37d5346 (cleared-alert text, wheels bundled) |
+| hazardmesh-fleet-health | Transform | 1.1.0 | 2a8593a (consumer group `hazardmesh_fleet-health`, offsets committed after processing) |
 
-Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap. Fleet-health 1.0.0 was added on 2026-11-28 as a new seventh deployment; the other six nodes were not changed by that. The gateway later moved to 1.6.0 (road-desk export), fleet-health to 1.0.1 (clearer cleared-alert text), then the gateway to 1.7.0 (fleet-health alerts on the dashboard and in `/health`), each in place on the same deployment.
+Engine 1.2.0 and gateway 1.3.0 were updated in place (same deployments, same public URL) after the live precision fix; see "Live accuracy" in [TEST-REPORT.md](TEST-REPORT.md). On 2026-11-28 all five services were updated in place again for harsh-braking hotspots (engine 1.3.0, advisor 1.1.0, gateway 1.4.0, archiver 1.1.0, sim 1.1.0), same deployments and same public URL. Gateway 1.5.0 (same deployment) then shipped the crisper map: DOM label pills, thin strokes and a calmer basemap. Fleet-health 1.0.0 was added on 2026-11-28 as a new seventh deployment; the other six nodes were not changed by that. The gateway later moved to 1.6.0 (road-desk export), fleet-health to 1.0.1 (clearer cleared-alert text), then the gateway to 1.7.0 (fleet-health alerts on the dashboard and in `/health`), then fleet-health to 1.1.0 (consumer group with committed offsets, so its lag shows in section 7a), each in place on the same deployment.
 
 
 ![Condense canvas, 7 nodes running](shots/condense-canvas-7-running.png)
@@ -101,7 +101,7 @@ simulator (`hazardmesh-sim`) stays the source for all hazard detection. The flee
 (section 2c) reads it for maintenance alerts.
 
 ## 2c. Fleet-health node: maintenance alerts from the Library simulator
-`hazardmesh-fleet-health` (Transform, 1.0.1) reads `bg-telemetry` and raises per-vehicle maintenance
+`hazardmesh-fleet-health` (Transform, 1.1.0) reads `bg-telemetry` and raises per-vehicle maintenance
 alerts. The vehicle data is synthetic: it comes from the Condense Data Simulator. Four rules:
 
 | rule | raises when | basis |
@@ -180,7 +180,7 @@ dashboard uses only relative URLs, so it works under any prefix.
 
 ## 7a. Operating numbers
 Measured with `tools/kafka-check.sh lag` (read-only: lists the `hazardmesh_` consumer groups, reads
-committed offsets and high watermarks twice, 60 s apart). Two runs, about 3 minutes apart:
+committed offsets and high watermarks twice, 60 s apart). Engine and archiver, two runs about 3 minutes apart:
 
 | window start (UTC) | group | members | lag start -> end | input msg/s |
 |---|---|---|---|---|
@@ -189,17 +189,35 @@ committed offsets and high watermarks twice, 60 s apart). Two runs, about 3 minu
 | 2026-11-28 10:36:01 (+66 s) | hazardmesh_engine | 1 | 25 -> 25 | raw-telemetry 30.0 |
 | 2026-11-28 10:36:01 (+66 s) | hazardmesh_archiver | 1 | 0 -> 0 | hazard-state 0.1, roaddesk-queue 0.0 |
 
+After fleet-health 1.1.0 went live (node switched about 17:56Z), three groups, three runs about 2 minutes apart:
+
+| window start (UTC) | group | members | lag start -> end | input msg/s |
+|---|---|---|---|---|
+| 2026-11-28 17:58:17 (+66 s) | hazardmesh_engine | 1 | 0 -> 0 | raw-telemetry 30.1 |
+| 2026-11-28 17:58:17 (+66 s) | hazardmesh_archiver | 1 | 0 -> 0 | hazard-state 0.1, roaddesk-queue 0.0 |
+| 2026-11-28 17:58:17 (+66 s) | hazardmesh_fleet-health | 1 | 0 -> 0 | bg-telemetry 0.5 |
+| 2026-11-28 17:59:47 (+66 s) | hazardmesh_engine | 1 | 0 -> 0 | raw-telemetry 30.0 |
+| 2026-11-28 17:59:47 (+66 s) | hazardmesh_archiver | 1 | 0 -> 0 | hazard-state 0.1, roaddesk-queue 0.0 |
+| 2026-11-28 17:59:47 (+66 s) | hazardmesh_fleet-health | 1 | 0 -> 0 | bg-telemetry 0.5 |
+| 2026-11-28 18:01:55 (+66 s) | hazardmesh_engine | 1 | 0 -> 0 | raw-telemetry 29.9 |
+| 2026-11-28 18:01:55 (+66 s) | hazardmesh_archiver | 1 | 0 -> 0 | hazard-state 0.1, roaddesk-queue 0.0 |
+| 2026-11-28 18:01:55 (+66 s) | hazardmesh_fleet-health | 1 | 0 -> 0 | bg-telemetry 0.5 |
+
 - Lag stays under one second of input and does not grow (25 messages at 30 msg/s is the engine's
   auto-commit interval).
 - Other topics in the same windows: positions 30.0 msg/s, health 1.2, bg-telemetry 0.5, the rest 0.0-0.1.
-- The advisor, the gateway and fleet-health assign their partitions themselves and commit no offsets
-  (fleet-health: manual assign, `enable.auto.commit` off), so the broker holds no group for them and
-  `lag` lists none. Advisor and gateway freshness shows in `/health` and on the dashboard health panel;
-  fleet-health progress is read from its own log (`counts ...` line) and from the alert count on
-  `norm-telemetry` (`tools/kafka-check.sh count norm-telemetry <since_ms>`).
+- Fleet-health (from 1.1.0) joins the group `hazardmesh_fleet-health`, starts at the end of
+  `bg-telemetry` the first time, and commits each offset only after the record is processed, so a
+  restart resumes where it stopped and its lag shows above.
+- The advisor and the gateway still assign their partitions themselves and commit no offsets, so the
+  broker holds no group for them. This is on purpose: both rebuild their state by reading the compacted
+  `hazard-state` topic from the start on every boot, and read the live topics from the end, because a
+  restarted dashboard or advisor wants the current picture, not a replay of what it missed. Their
+  freshness shows in `/health` and on the dashboard health panel.
 - `hazardmesh_s5check_engine`, an idle leftover group from an earlier read-only check of ours (0 members,
-  not a pipeline consumer), was deleted on 2026-11-28 with the Kafka admin API; the broker now lists only
-  `hazardmesh_engine` and `hazardmesh_archiver`. The shot below was taken before that and still shows it.
+  not a pipeline consumer), was deleted on 2026-11-28 with the Kafka admin API.
+- The Kafka dashboard shot below (2026-11-28 18:09Z) shows the same 3 groups; its 30 on the engine is
+  one auto-commit interval of input, as above.
 
 ![Kafka dashboard, consumer groups for the hazardmesh_ prefix](shots/kafka-lag.png)
 

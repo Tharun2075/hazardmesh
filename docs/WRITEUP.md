@@ -141,7 +141,7 @@ Details: [CONDENSE.md](CONDENSE.md).
   In the S4 live run, six fixes of one test van towards a confirmed cell produced exactly 1 advisory
   (source: [S4-CHECK.md](S4-CHECK.md)).
 - **Tests** (all offline, Kafka faked): sim 15, engine 47, advisor 13, gateway 47, archiver 18 and
-  fleet-health 35 passed (run at this commit); schemas: 6 good records valid and
+  fleet-health 37 passed (run at this commit); schemas: 6 good records valid and
   10 bad records rejected ([S1-CHECK.md](S1-CHECK.md)).
 - **Live runs on the Condense Kafka sandbox**: with injected bad, late and duplicate records, the engine
   sent 19 records to the DLQ (late 9, bad_type 4, missing_field 2, out_of_box 2, bad_json 2) and dropped
