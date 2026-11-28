@@ -61,7 +61,7 @@ Deployments (the seven live nodes, as shown on the canvas):
 | hazardmesh-sim | Input Connector | 1.1.0 | 867d044 |
 | hazardmesh-engine | Transform | 1.3.0 | 867d044 |
 | hazardmesh-advisor | Transform | 1.1.0 | 557a501 |
-| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.5.0 | 6d8fff9 (dashboard from df01b56) |
+| hazardmesh-gateway | Output Connector, Expose HTTPs | 1.6.0 | 5441b8e (road-desk export 726ed0b, wheels bundled) |
 | hazardmesh-archiver | Output Connector | 1.1.0 | d054947 |
 | hazardmesh-bg-sim | Library: Data Simulator (telemetry, 2000 ms) | managed by Condense | n/a |
 | hazardmesh-fleet-health | Transform | 1.0.0 | 58097d9 |
