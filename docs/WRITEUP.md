@@ -107,7 +107,8 @@ Details: [CONDENSE.md](CONDENSE.md).
 
 ### What the city gets
 - Two downloads from the gateway: `GET /roaddesk.csv` and `GET /roaddesk.geojson` (RFC 7946). They list
-  confirmed cells only, using Open311 GeoReport v2 field names (`service_request_id`, `service_code`,
+  every cell that reached confirmed (`status` open while confirmed, closed once it expires; suspect cells
+  never), using Open311 GeoReport v2 field names (`service_request_id`, `service_code`,
   `lat`/`long`, `address`, `requested_datetime`, `status`, ...), plus the number of confirming vans. A
   works portal or a GIS tool can import them without custom code. Every row is marked `data: synthetic`.
 - How a desk would use it: each morning the ward engineer's desk downloads `/roaddesk.csv` and imports it into
