@@ -47,7 +47,7 @@ Architecture: [architecture.svg](architecture.svg). Run and reproduce: [../READM
 
 ## 1. Effective use of Condense (30)
 Details: [CONDENSE.md](CONDENSE.md).
-- **Consumer lag stays near 0 at 30 msg/s** on `raw-telemetry`: 0-25 messages (under 1 s of input), not
+- **Consumer lag stays near 0 at 30 msg/s** on `raw-telemetry`: 0-30 messages (about 1 s of input), not
   growing; measured with `tools/kafka-check.sh lag` ([CONDENSE.md 7a](CONDENSE.md#7a-operating-numbers),
   [docs/shots/kafka-lag.png](shots/kafka-lag.png)).
 - **Every stage runs on Condense**: six custom Python applications built in the Condense IDE, published
